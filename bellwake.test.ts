@@ -294,7 +294,7 @@ describe("direct OpenAI call", () => {
     vi.unstubAllEnvs();
   });
 
-  it("asks the Responses API for strict JSON with minimal reasoning and no storage", () => {
+  it("asks the Responses API for strict JSON and no storage, with reasoning only for gpt-5 models", () => {
     const body = buildOpenAiRequest("sys", "usr");
     expect(OPENAI_URL).toBe("https://api.openai.com/v1/responses");
     expect(body).toMatchObject({
@@ -302,8 +302,11 @@ describe("direct OpenAI call", () => {
       instructions: "sys",
       input: "usr",
       store: false,
-      reasoning: { effort: "minimal" },
       text: { format: { type: "json_schema", strict: true } },
+    });
+    expect(buildOpenAiRequest("sys", "usr", "gpt-4.1-mini")).not.toHaveProperty("reasoning");
+    expect(buildOpenAiRequest("sys", "usr", "gpt-5-nano")).toMatchObject({
+      reasoning: { effort: "minimal" },
     });
     expect(body.text.format.schema.additionalProperties).toBe(false);
   });

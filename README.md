@@ -42,6 +42,10 @@ npm run preview
 
 For a single portable file, run `npm run offline`. Open `dist/Nori-and-Miso.html` in a browser. The export embeds the renderer, typefaces, artwork and notices. Opening the export from disk works offline. Serving it over HTTP also enables read-only requests to the island’s shared feed.
 
+## Checking the island
+
+`npm test` requires no keys or network. The tests include a five-minute run through both agent turns, the public feed, two visitors with different device clocks and expiry of the last decision. Provider replies are fixtures for this test. A live round requires a funded project and the private job described below.
+
 ## Inside the island
 
 - `sim.ts` coordinates the two brothers. Each has needs, movement, reactions and gestures. One shared activity keeps their actions in sync. The orange travels between their animated paws.
@@ -57,13 +61,13 @@ For a single portable file, run `npm run offline`. Open `dist/Nori-and-Miso.html
 
 ## How the brothers talk
 
-The hosted island gives each brother his own goals and memories. Nori plans around what can go wrong. Miso starts with what might be fun. They take turns proposing five moments in their day. The second brother can hear what the first has said and reply. Their choices and remarks arrive in a shared round.
+The hosted island gives each brother his own goals and memories. Both use `gpt-4.1-mini` through the OpenAI Responses API. Each request includes only that brother’s private state and the shared scene. The brother answering also sees the other’s new proposal. Nori plans around what can go wrong. Miso starts with what might be fun. They take turns proposing five moments in their day. Their choices and remarks arrive in a shared round.
 
 The viewer reads `GET /api/bellwake` every twenty seconds while visible. It sends no prompts. Each new minute can introduce a new decision. Sun, rain, sleep, the tide and a call on the brass bell can interrupt a plan. Local movement and recovery continue between decisions. Every visit can have its own camera, moods, bell calls and weather experiments.
 
 A current hosted round appears in **Journal → Talk**. Opening the portable file, losing the connection past the end of a round or starting without a provider leaves the twins with a local routine. Lines from the authored story are labelled separately. Speech bubbles work without audio. The optional voice button uses local English voices on browsers that provide them.
 
-Keep the provider secret on the server. No browser configuration requires an API key. The hosted design uses two OpenAI requests per five-minute slot for the island as a whole, including unattended time. If every slot runs, that amounts to 576 requests in 24 hours. Local play uses none.
+Keep the provider secret on the server. Each request uses `store: false`. OpenAI API usage is billed to the project that issued the key. An exhausted balance stops the current round without a retry or a switch to another provider. No browser configuration requires an API key. The hosted design uses two OpenAI requests per five-minute slot for the island as a whole, including unattended time. If every slot runs, that amounts to 576 requests in 24 hours. Local play uses none.
 
 ## Running a separate hosted island
 

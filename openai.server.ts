@@ -2,7 +2,11 @@
 import { AGENT_JSON_SCHEMA } from "./contract";
 
 export const OPENAI_URL = "https://api.openai.com/v1/responses";
-export const BELLWAKE_MODEL = "gpt-5-mini";
+// Chosen from the models the owner's key can use (gpt-5-mini is not offered to it).
+export const BELLWAKE_MODEL: string = "gpt-4.1-mini";
+/** Only the gpt-5 family accepts a reasoning setting; 4.x models reject it. */
+const reasoningFor = (model: string) =>
+  model.startsWith("gpt-5") ? { reasoning: { effort: "minimal" } } : {};
 
 export class ProviderError extends Error {
   constructor(readonly code: string) {
@@ -10,13 +14,13 @@ export class ProviderError extends Error {
   }
 }
 
-/** Request body for one brother's turn: minimal reasoning, strict JSON schema, nothing stored. */
-export function buildOpenAiRequest(system: string, user: string) {
+/** Request body for one brother's turn: strict JSON schema, nothing stored. */
+export function buildOpenAiRequest(system: string, user: string, model = BELLWAKE_MODEL) {
   return {
-    model: BELLWAKE_MODEL,
+    model,
     instructions: system,
     input: user,
-    reasoning: { effort: "minimal" },
+    ...reasoningFor(model),
     max_output_tokens: 1600,
     store: false,
     text: {
@@ -27,7 +31,7 @@ export function buildOpenAiRequest(system: string, user: string) {
         schema: AGENT_JSON_SCHEMA,
       },
     },
-  } as const;
+  };
 }
 
 /** Pulls the written text out of a Responses API result; anything unexpected yields "". */

@@ -90,8 +90,8 @@ function eyePatch(side: number, look: Look, asym: number): THREE.BufferGeometry 
   };
   const tris: number[] = [];
   const push = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
-    if (side > 0) tris.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-    else tris.push(a.x, a.y, a.z, c.x, c.y, c.z, b.x, b.y, b.z);
+    // The tangent frame faces outwards on both cheeks.
+    tris.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
   };
   const mid = pt(0, 0, 1.03);
   for (let i = 0; i < seg; i++) {
