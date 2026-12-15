@@ -6,7 +6,19 @@ import { dist } from "./mathx";
 import { RUN_SPEED, Simulation, chooseActivity, type ChoiceContext } from "./sim";
 import type { ActivityId, Needs } from "./types";
 import { daySchedule, weatherAt } from "./weather";
-import { causewayOpen, heightAt, inLagoon, sheltered, tideAt } from "./world";
+import {
+  ARCHES,
+  TIDAL_ROUTE,
+  WRECK_LOOKOUT,
+  WRECK,
+  WRECK_WALK,
+  causewayOpen,
+  heightAt,
+  inLagoon,
+  sheltered,
+  tideAt,
+  wreckWalkDistance,
+} from "./world";
 
 const DT = 1 / 30;
 const run = (sim: Simulation, seconds: number, each?: () => void) => {
@@ -54,6 +66,38 @@ describe("clock and weather", () => {
     }
   });
 
+  it("keeps the wreck walkway tidal and the wreck's shoal under water", () => {
+    for (let i = 0; i < WRECK_WALK.length - 1; i++) {
+      const a = WRECK_WALK[i]!;
+      const b = WRECK_WALK[i + 1]!;
+      for (const t of [0, 0.5, 1]) {
+        const h = heightAt(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+        expect(h).toBeGreaterThan(tideAt(14) + 0.07);
+        // The enlarged permanent island joins the tidal stones at their inner end.
+        if (a[0] + (b[0] - a[0]) * t > 15) expect(h).toBeLessThan(tideAt(8));
+      }
+    }
+    expect(heightAt(WRECK[0], WRECK[1])).toBeLessThan(tideAt(14) - 0.3);
+    expect(wreckWalkDistance(WRECK[0], WRECK[1])).toBeGreaterThan(3);
+  });
+
+  it("provides a broad dry terrace and a continuous low-tide lane to the wreck", () => {
+    for (const dx of [-2, 0, 2])
+      for (const dz of [-1.5, 0, 1.5])
+        expect(heightAt(ARCHES[0] + dx, ARCHES[1] + dz)).toBeGreaterThan(0.35);
+    for (let i = 0; i < TIDAL_ROUTE.length - 1; i++) {
+      const a = TIDAL_ROUTE[i]!;
+      const b = TIDAL_ROUTE[i + 1]!;
+      const length = dist(a[0], a[1], b[0], b[1]);
+      for (let t = 0; t <= 1; t += 0.05)
+        for (const offset of [-0.35, 0, 0.35]) {
+          const x = a[0] + (b[0] - a[0]) * t - ((b[1] - a[1]) / length) * offset;
+          const z = a[1] + (b[1] - a[1]) * t + ((b[0] - a[0]) / length) * offset;
+          expect(heightAt(x, z), `lane at ${x}, ${z}`).toBeGreaterThan(tideAt(14) + 0.07);
+        }
+    }
+  });
+
   it("moves the tide so the causeway opens only around low water", () => {
     expect(causewayOpen(tideAt(14))).toBe(true);
     expect(causewayOpen(tideAt(8))).toBe(false);
@@ -90,6 +134,28 @@ describe("choosing what to do", () => {
 });
 
 describe("the living island", () => {
+  it("walks both brothers past the arches to the wreck lookout and back without teleporting", () => {
+    const sim = new Simulation({ seed: 1 });
+    sim.worldSeconds = (14 - 10.5) * 30;
+    sim.setWeather("clear");
+    sim.plan("arches", 180, "test-wreck-walk");
+    let prev = sim.twins.map((t) => [t.x, t.z] as const);
+    const visited = new Set<string>();
+    let returned = false;
+    run(sim, 120, () => {
+      for (const [i, twin] of sim.twins.entries()) {
+        expect(dist(twin.x, twin.z, prev[i]![0], prev[i]![1])).toBeLessThan(RUN_SPEED * DT + 0.06);
+        if (dist(twin.x, twin.z, WRECK_LOOKOUT[0], WRECK_LOOKOUT[1]) < 1) visited.add(twin.id);
+        if (sim.activity === "arches" && twin.x > 7)
+          expect(heightAt(twin.x, twin.z)).toBeGreaterThan(sim.tide + 0.02);
+      }
+      prev = sim.twins.map((t) => [t.x, t.z] as const);
+      if (visited.size === 2 && sim.twins.every((t) => t.x < 6 && t.z > -10)) returned = true;
+    });
+    expect(visited).toEqual(new Set(["nori", "miso"]));
+    expect(returned).toBe(true);
+  });
+
   it("opens with both brothers together, tossing the orange from paw to paw", () => {
     const sim = new Simulation({ seed: 1 });
     expect(sim.activity).toBe("toss");
@@ -381,4 +447,30 @@ describe("the cove", () => {
     run(sim, 3);
     expect(sim.decisionCount).toBe(0);
   });
+});
+
+describe("Kumo Cove projects", () => {
+  it.each(["plant", "patch"] as const)(
+    "walks to %s, finishes work before consuming supplies and persists it",
+    (task) => {
+      const sim = new Simulation({ seed: 541 });
+      sim.setTime("noon");
+      sim.setWeather("clear");
+      const camp = sim.life.camp;
+      camp.cuttings = camp.water = camp.fibre = 1;
+      sim.plan(task, 55, "brothers", "miso");
+      run(sim, 2);
+      expect(camp.cuttings).toBe(1);
+      for (let n = 0; n < 1600 && !sim.life.events.some((e) => e.kind === task); n++) sim.step(DT);
+      expect(sim.life.events.find((e) => e.kind === task)).toMatchObject({
+        decision: true,
+        who: "miso",
+      });
+      expect(camp.cuttings).toBe(0);
+      expect(camp.shoots).toBe(Number(task === "plant"));
+      expect(camp.brace).toBe(task === "patch");
+      expect(camp.water + camp.fibre).toBe(1);
+      expect(sim.serialize().life?.camp).toEqual(camp);
+    },
+  );
 });

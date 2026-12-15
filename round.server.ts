@@ -9,7 +9,7 @@ import {
   type Brother,
   type RecentLine,
 } from "./contract";
-import { applyNeeds, forecast, momentAt, PLACE, worldSeconds, type Moment } from "./forecast";
+import { forecast, momentAt, PLACE, worldSeconds, type Moment } from "./forecast";
 import { buildSystem, buildUser, type AgentState } from "./prompts.server";
 
 export const MAX_MEMORY_NOTES = 12;
@@ -37,7 +37,7 @@ export interface RoundStore {
   claim(): Promise<{ slotId: number; intervalSeconds: number } | null>;
   /** Spends one of the interval's two calls; false when none is left. */
   useCall(slotId: number): Promise<boolean>;
-  load(): Promise<WorldState>;
+  load(slotId: number, nowMs: number): Promise<WorldState>;
   commit(input: CommitInput): Promise<number>;
   fail(slotId: number, reason: string): Promise<void>;
 }
@@ -56,14 +56,16 @@ function nextState(
   round: number,
   now: Moment,
 ): AgentState {
-  const did = beats.map((b) => b.activity).join(", ");
+  const proposed = beats.map((b) => b.activity).join(", ");
   return {
-    needs: applyNeeds(state.needs, beats),
+    needs: state.needs,
     goal: out.goal,
-    memory: [...state.memory, `Round ${round}: ${out.memory}`].slice(-MAX_MEMORY_NOTES),
+    memory: [...new Set([...state.memory, ...(state.observed?.recall ?? [])])].slice(
+      -MAX_MEMORY_NOTES,
+    ),
     history: [
       ...state.history,
-      `Round ${round} (${now.clock}, ${now.weather}): we did ${did}. I said: ${out.say}`,
+      `Round ${round} (${now.clock}, ${now.weather}): we proposed ${proposed}. I said: ${out.say}`,
     ].slice(-MAX_HISTORY),
   };
 }
@@ -80,7 +82,7 @@ export async function runRound(
   const slot = await store.claim();
   if (!slot) return { status: "skipped" };
   try {
-    const world = await store.load();
+    const world = await store.load(slot.slotId, nowMs);
     const round = world.round + 1;
     const initiator: Brother = round % 2 === 1 ? "nori" : "miso";
     const responder = otherBrother(initiator);

@@ -1,7 +1,10 @@
 /** Shared, client-safe contract for the Bellwake brothers: enums, line rules and the public payload. */
+import { parseLife, type Life } from "./life";
 import { z } from "zod";
 
 export const ACTIVITIES = [
+  "plant",
+  "patch",
   "swim",
   "toss",
   "tag",
@@ -94,6 +97,8 @@ export const AGENT_JSON_SCHEMA = {
     proposal: { type: "string", enum: [...ACTIVITIES] },
     beats: {
       type: "array",
+      minItems: 5,
+      maxItems: 5,
       items: {
         type: "object",
         additionalProperties: false,
@@ -155,6 +160,7 @@ export function mergeBeats(initiator: Brother, first: AgentOutput, second: Agent
 }
 
 export interface PublicPayload {
+  observatory?: { round: number; life: Life };
   version: 1;
   serverTimeMs: number;
   startedAtMs: number;
@@ -180,8 +186,8 @@ export interface PublicRow {
  * Builds the response for GET /api/bellwake from the stored snapshot. Only checked,
  * model-written beats are ever labelled "ai"; anything else is "waiting" with no beats.
  */
-export function toPublicPayload(row: PublicRow, nowMs: number): PublicPayload {
-  const beats = z.array(beatSchema).min(1).max(BEATS_PER_ROUND).safeParse(row.beats);
+export function toPublicPayload(row: PublicRow, nowMs: number, shared?: unknown): PublicPayload {
+  const beats = z.array(beatSchema).length(BEATS_PER_ROUND).safeParse(row.beats);
   const generatedAtMs = row.generated_at ? Date.parse(row.generated_at) : 0;
   const isAi = row.source === "ai" && beats.success && generatedAtMs > 0 && row.round > 0;
   const recent = Array.isArray(row.recent)
@@ -190,7 +196,13 @@ export function toPublicPayload(row: PublicRow, nowMs: number): PublicPayload {
         return parsed.success ? [parsed.data] : [];
       })
     : [];
+  const frame = shared as { round?: number; life?: unknown } | undefined;
+  const life = parseLife(frame?.life);
+  const revision = frame?.round ?? 0;
   return {
+    ...(isAi && life && Number.isSafeInteger(revision) && revision > 0 && revision <= row.round
+      ? { observatory: { life, round: revision } }
+      : {}),
     version: 1,
     serverTimeMs: nowMs,
     startedAtMs: Date.parse(row.started_at),

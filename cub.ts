@@ -682,9 +682,7 @@ export class PandaRig {
       c[k] = damp(c[k], T[k], slow, dt);
     }
 
-    this.groundY = Number.isFinite(this.groundY)
-      ? damp(this.groundY, ctx.ground, 14, dt)
-      : ctx.ground;
+    this.groundY = Number.isFinite(this.groundY) ? damp(this.groundY, ctx.ground, 14, dt) : ctx.ground;
     if (Math.abs(this.groundY - ctx.ground) > 1.5) this.groundY = ctx.ground;
     const base = this.groundY + (ctx.surface - this.groundY) * wet;
     this.root.position.set(twin.x, base, twin.z);

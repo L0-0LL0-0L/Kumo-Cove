@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { TAU, fbm, makeRng, smoothstep, vnoise } from "./mathx";
 import {
   ARCHES,
+  ARCH_PILLAR_Z,
   BAMBOO,
   BELL,
   CAMP,
@@ -13,10 +14,13 @@ import {
   ORANGE_STONE,
   SPOT,
   TAG_FIELD,
+  WRECK,
+  WRECK_WALK,
   heightAt,
   inland,
 } from "./world";
 
+import { buildWreck } from "./wreck";
 import { Builder, V, blob, fromTriangles, leaf, mat4, mix, noise3, rock, tube } from "./geo";
 
 export interface Shade {
@@ -257,7 +261,7 @@ function rockCluster(
 
 function arches(f: FloraBuilders): void {
   const [ax, az] = ARCHES;
-  const y = heightAt(ax, az) - 0.5;
+  const y = heightAt(ax, ARCH_PILLAR_Z) - 0.12;
   const basalt = (h: number) => (p: THREE.Vector3) => {
     const c = mix("#4a4543", "#7b7168", smoothstep(0, h, p.y) * 0.75 + noise3(p, 1.3) * 0.3);
     if (p.y > h * 0.86) c.lerp(col("#7c9a5a"), 0.45);
@@ -265,7 +269,7 @@ function arches(f: FloraBuilders): void {
   };
   const one = (ox: number, lean: number, seed: number, ry: number) => {
     const g = new THREE.Group();
-    g.position.set(ax + ox, y, az);
+    g.position.set(ax + ox, y, ARCH_PILLAR_Z);
     g.rotation.set(0, ry, lean, "YXZ");
     g.scale.setScalar(0.74);
     g.updateMatrix();
@@ -276,9 +280,13 @@ function arches(f: FloraBuilders): void {
     put(rock(seed + 2, [2.25, 0.95, 0.85], 2), mat4(0, 3.6, 0.03, 0.1), 0.95);
     put(rock(seed + 3, [0.9, 0.6, 0.7], 1), mat4(0.5, 4.2, 0, 2), 0.6);
   };
-  one(-1.35, -0.2, 311, 0.5);
-  one(1.45, 0.24, 517, 0.25);
-  f.shades.push({ x: ax, z: az, r: 3.2, a: 0.35 });
+  one(-2.15, -0.16, 311, 0.5);
+  one(2.15, 0.18, 517, 0.25);
+  // Low tide pools and worn slabs along the back edge; the south terrace stays open.
+  const rand = makeRng(731);
+  for (const [dx, dz, scale] of [[-3.8, -1.1, 0.3], [3.8, -0.5, 0.26], [-2.8, -2.5, 0.24]] as const)
+    rockCluster(f, rand, ax + dx, az + dz, scale, 3);
+  f.shades.push({ x: ax, z: ARCH_PILLAR_Z, r: 3.2, a: 0.28 });
 }
 
 function starfish(): THREE.BufferGeometry {
@@ -398,7 +406,7 @@ export function buildFlora(f: FloraBuilders): void {
   rockCluster(f, rand, -14, 6, 1.2, 3);
   CAUSEWAY.forEach((p, i) => {
     const side = i % 2 === 0 ? 1 : -1;
-    rockCluster(f, rand, p[0] + side * 1.15, p[1] + side * 0.55, 0.3, 3);
+    rockCluster(f, rand, p[0] + side * 1.8, p[1] + side * 0.8, 0.22, 2);
   });
   arches(f);
 
@@ -527,6 +535,16 @@ export function buildFlora(f: FloraBuilders): void {
       jitter: 0.06,
     });
   }
+
+  // The outer walkway: stones either side, then the wreck on its shoal.
+  const outer = makeRng(4107);
+  WRECK_WALK.forEach((p, i) => {
+    const side = i % 2 === 0 ? -1 : 1;
+    rockCluster(f, outer, p[0] + side * 0.7, p[1] + side * 1.9, 0.22, 2);
+  });
+  rockCluster(f, outer, WRECK[0] + 2.6, WRECK[1] - 3.6, 1.15, 4);
+  rockCluster(f, outer, WRECK[0] - 1.2, WRECK[1] + 4.2, 0.8, 3);
+  buildWreck(f);
 }
 
 const KEEP_CLEAR: readonly (readonly [number, number, number])[] = [

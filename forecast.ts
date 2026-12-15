@@ -1,4 +1,5 @@
 /** Shared island time, tide, weather forecast and needs for the brothers. Pure. */
+import { tideAt, causewayOpen as routeOpen } from "./world";
 import { dayOf, formatHour, hourOf, isDusk, isNight } from "./clock";
 import { weatherAt, type WeatherKind } from "./weather";
 import { BEATS_PER_ROUND, type Activity, type Beat } from "./contract";
@@ -9,7 +10,7 @@ export const worldSeconds = (nowMs: number, startedAtMs: number): number =>
 
 /** -1 at low tide (02:00 and 14:00), +1 at high tide (08:00 and 20:00). */
 export const tideLevel = (hour: number): number => -Math.cos(((hour - 2) / 12) * 2 * Math.PI);
-export const causewayOpen = (hour: number): boolean => tideLevel(hour) < -0.6;
+export const causewayOpen = (hour: number): boolean => routeOpen(tideAt(hour) + 0.035);
 
 export interface Moment {
   day: number;
@@ -49,6 +50,8 @@ export type NeedKey = (typeof NEED_KEYS)[number];
 export type Needs = Record<NeedKey, number>;
 
 const EFFECTS: Record<Activity, Partial<Needs>> = {
+  patch: { bond: 5, warmth: 5 },
+  plant: { bond: 5, play: 4 },
   swim: { play: 6, energy: -5, warmth: -4, food: -2 },
   toss: { play: 7, bond: 4, energy: -2 },
   tag: { play: 8, energy: -6, bond: 3, food: -2 },
@@ -75,6 +78,8 @@ export function applyNeeds(needs: Needs, beats: readonly Beat[]): Needs {
 }
 
 export const PLACE: Record<Activity, string> = {
+  plant: "beside the bamboo garden",
+  patch: "under the sail by the new brace",
   swim: "in the shallows near the shore",
   toss: "on the sand in front of the tent",
   tag: "on the open beach",

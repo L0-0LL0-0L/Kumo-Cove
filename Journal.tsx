@@ -4,15 +4,17 @@ import { formatHour } from "./clock";
 import { CHAPTERS, TWIN_NAME } from "./story";
 import type { Memory } from "./types";
 
-import { BellIcon, CloseIcon, Motif, PandaFace } from "./icons";
+import { BellIcon, CloseIcon, Motif, PandaFace } from "./symbols";
 
+import { Observatory } from "./Observatory";
 import { TalkLog } from "./Talk";
 import type { Island } from "./island";
-export type JournalTab = "talk" | "story" | "memories" | "visiting";
+export type JournalTab = "observatory" | "talk" | "story" | "memories" | "visiting";
 
 const TABS: { id: JournalTab; label: string }[] = [
   { id: "story", label: "Story" },
   { id: "memories", label: "Memories" },
+  { id: "observatory", label: "Observatory" },
   { id: "talk", label: "Talk" },
   { id: "visiting", label: "Visiting" },
 ];
@@ -62,10 +64,10 @@ export function Journal({ island, tab, onTab, onClose, memories, onRingBell }: P
               id="journal-title"
               className="font-story text-[1.55rem] leading-none font-semibold tracking-tight"
             >
-              Nori &amp; Miso
+              Kumo Cove
             </h2>
             <p className="mt-1 text-[0.78rem] font-semibold text-ink-soft">
-              The Bellwake Island journal
+              Nori &amp; Miso · Bellwake Island
             </p>
           </div>
           <button
@@ -88,11 +90,11 @@ export function Journal({ island, tab, onTab, onClose, memories, onRingBell }: P
               aria-selected={tab === t.id}
               aria-controls="journal-panel"
               onClick={() => onTab(t.id)}
-              className={`press rounded-full border-[1.5px] border-ink px-2 py-1 text-[0.8rem] font-bold ${tab === t.id ? "bg-ink text-paper hover:bg-ink" : "bg-paper"}`}
+              className={`press rounded-full border-[1.5px] border-ink px-1.5 py-1 text-[0.76rem] font-bold ${tab === t.id ? "bg-ink text-paper hover:bg-ink" : "bg-paper"}`}
             >
               {t.label}
               {t.id === "memories" && memories.length > 0 ? (
-                <span className="ml-1.5 font-semibold opacity-70">{memories.length}</span>
+                <span className="ml-1 font-semibold opacity-70 hidden">{memories.length}</span>
               ) : null}
             </button>
           ))}
@@ -101,11 +103,13 @@ export function Journal({ island, tab, onTab, onClose, memories, onRingBell }: P
 
       <div
         id="journal-panel"
+        key={tab}
         role="tabpanel"
         aria-labelledby={`tab-${tab}`}
         tabIndex={0}
         className="journal-scroll min-h-0 flex-1 overflow-y-auto px-5 pb-6 pt-4 outline-hidden"
       >
+        {tab === "observatory" && <Observatory island={island} />}
         {tab === "story" && (
           <div className="space-y-8">
             {CHAPTERS.map((c, i) => (

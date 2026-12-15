@@ -4,12 +4,14 @@ import * as THREE from "three";
 import { angleDiff, clamp, damp, smoothstep } from "./mathx";
 import type { Simulation } from "./sim";
 import { waterTrails } from "./spray";
-import { inLagoon, seaSurface, TENT_FRONT, heightAt, sheltered } from "./world";
+import { inLagoon, seaSurface, TENT_FRONT, heightAt, sheltered, WRECK_LOOKOUT } from "./world";
 
 import type { Ambience } from "./audio";
 import { CameraRig } from "./camera";
+import { createProjects } from "./garden";
 import { createCamp, type Camp } from "./camp";
 import { createCritters, type Critters } from "./actors";
+import { createSeaLife, type SeaLife } from "./sealife";
 import { buildFlora, createContactShadows, createGrass, type FloraBuilders } from "./flora";
 import { Builder, blob, mat4 } from "./geo";
 import { createMaterials, tideUniform, wind, type Materials } from "./materials";
@@ -44,7 +46,9 @@ export class Engine {
   private sky = new Sky();
   private sea: Sea;
   private camp: Camp;
+  private projects: ReturnType<typeof createProjects>;
   private critters: Critters;
+  private sealife: SeaLife;
   private rain: Rain;
   private pandas: { nori: PandaRig; miso: PandaRig };
   private orange: THREE.Mesh;
@@ -118,7 +122,7 @@ export class Engine {
     this.canvas.setAttribute("role", "img");
     this.canvas.setAttribute(
       "aria-label",
-      "Bellwake Island: two panda cub brothers, Nori and Miso, at their beach camp. Drag to look around, scroll or pinch to zoom, tap a brother to say hello, tap the hanging bell twice to call them together.",
+      "Kumo Cove on Bellwake Island. Two panda cub brothers, Nori and Miso, at their beach camp. Drag to look around, scroll or pinch to zoom, tap a brother to say hello, tap the hanging bell twice to call them together.",
     );
     opts.container.appendChild(this.canvas);
 
@@ -145,6 +149,9 @@ export class Engine {
     this.camp = createCamp(builders, this.mats);
     this.scene.add(this.camp.group);
     this.disposables.push(this.camp);
+    this.projects = createProjects(this.mats);
+    this.scene.add(this.projects.group);
+    this.disposables.push(this.projects);
 
     const solidGeo = builders.solid.build();
     const solid = new THREE.Mesh(solidGeo, this.mats.matte);
@@ -185,6 +192,10 @@ export class Engine {
     this.critters = createCritters(this.mats);
     this.scene.add(this.critters.group);
     this.disposables.push(this.critters);
+
+    this.sealife = createSeaLife();
+    this.scene.add(this.sealife.group);
+    this.disposables.push(this.sealife);
 
     this.rain = new Rain(opts.reducedMotion || coarse ? 600 : 1300);
     this.scene.add(this.rain.group);
@@ -459,8 +470,10 @@ export class Engine {
         this.ambience.pat();
       }
     }
+    this.projects.update(sim.life.camp, dt);
     this.camp.update(dt, time, night, w.rain, wind.uWind.value, this.windDir);
     this.critters.update(dt, time, night, this.tide, sim.twins, this.calm);
+    this.sealife.update(time, this.tide, this.calm);
 
     this.mid.set(
       (sim.nori.x + sim.miso.x) / 2,
@@ -487,7 +500,9 @@ export class Engine {
         ? -0.11 + 1.55 * swimming
         : inTent
           ? Math.atan2(TENT_FRONT[0], TENT_FRONT[1]) - 0.12
-          : null;
+          : Math.hypot(this.mid.x - WRECK_LOOKOUT[0], this.mid.z - WRECK_LOOKOUT[1]) < 3
+            ? -Math.PI / 2
+            : null;
     this.rig.update(dt, this.mid, lateral * 0.85 + depth * 0.25, this.calm, time);
     this.rain.update(dt, w.rain, w.wind, this.windDir, this.rig.camera, this.rig.target, this.tide);
 

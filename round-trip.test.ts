@@ -57,7 +57,7 @@ it("plays the two agents' decisions and expires them without generating per visi
     const json = makeTurn(requests.length === 1 ? "Nori" : "Miso");
     return Response.json({
       status: "completed",
-      output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(json) }] }],
+      output: [{ type: "function_call", name:"choose_island_actions", arguments: JSON.stringify(json) }],
     });
   });
   try {

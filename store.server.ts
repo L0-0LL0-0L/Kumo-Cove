@@ -1,8 +1,9 @@
 /** Private storage for rounds, slots and each brother's memory. Server only, service role. */
 import { z } from "zod";
 
-import { serviceClient } from "./database.server";
-import { ACTIVITIES, recentSchema, type Brother } from "./contract";
+import type { Json } from "./database-types";
+import { learn } from "./learning.server";
+import { beatSchema, recentSchema, type Brother } from "./contract";
 import { NEED_KEYS, type Needs } from "./forecast";
 import type { AgentState } from "./prompts.server";
 import type { RoundStore, WorldState } from "./round.server";
@@ -15,12 +16,7 @@ const needsSchema = z.object(
 );
 const notes = z.array(z.string().max(400)).max(40);
 
-function agentState(row: {
-  needs: unknown;
-  goal: string;
-  memory: unknown;
-  history: unknown;
-}): AgentState {
+function agentState(row: { needs: Json; goal: string; memory: Json; history: Json }): AgentState {
   const needs: Needs = needsSchema.parse(row.needs);
   return {
     needs,
@@ -31,7 +27,7 @@ function agentState(row: {
 }
 
 export function createRoundStore(model: string): RoundStore {
-  const db = async () => serviceClient();
+  const db = async () => (await import("./database.server")).serviceClient();
   return {
     async claim() {
       const { data, error } = await (await db()).rpc("bellwake_claim_slot");
@@ -44,12 +40,12 @@ export function createRoundStore(model: string): RoundStore {
       if (error) throw new Error("call budget check failed");
       return data === true;
     },
-    async load(): Promise<WorldState> {
+    async load(slotId, nowMs): Promise<WorldState> {
       const client = await db();
       const [pub, agents] = await Promise.all([
         client
           .from("bellwake_public")
-          .select("started_at, round, beats, recent")
+          .select("started_at, round, beats, recent, generated_at, source, interval_seconds")
           .eq("id", 1)
           .single(),
         client.from("bellwake_agents").select("who, needs, goal, memory, history"),
@@ -59,18 +55,43 @@ export function createRoundStore(model: string): RoundStore {
       const nori = byWho.get("nori");
       const miso = byWho.get("miso");
       if (!nori || !miso) throw new Error("brothers missing");
-      const beats = z.array(z.object({ activity: z.enum(ACTIVITIES) })).safeParse(pub.data.beats);
+      const agentsById = { nori: agentState(nori), miso: agentState(miso) };
+      const row = pub.data;
+      const live = row.source === "ai" && !!row.generated_at;
+      if (!live)
+        for (const who of ["nori", "miso"] as const) {
+          const a = agentsById[who];
+          a.memory = a.memory.filter((m) => !m.startsWith("Round "));
+          a.history = [];
+        }
+      const learned = await learn(
+        client,
+        slotId,
+        {
+          startedAtMs: Date.parse(row.started_at),
+          round: row.round,
+          generatedAtMs: live ? Date.parse(row.generated_at!) : 0,
+          interval: row.interval_seconds,
+          beats: live ? z.array(beatSchema).length(5).parse(row.beats) : [],
+        },
+        agentsById,
+        nowMs,
+      );
+      for (const who of ["nori", "miso"] as const) {
+        agentsById[who].needs = learned.needs[who];
+        agentsById[who].observed = learned.views[who];
+      }
       const recent = z.array(recentSchema).safeParse(pub.data.recent);
       return {
         startedAtMs: Date.parse(pub.data.started_at),
         round: pub.data.round,
         recent: recent.success ? recent.data : [],
-        lastActivity: beats.success ? (beats.data.at(-1)?.activity ?? null) : null,
-        agents: { nori: agentState(nori), miso: agentState(miso) },
+        lastActivity: learned.last,
+        agents: agentsById,
       };
     },
     async commit(input) {
-      const state = (who: Brother) => ({ ...input.states[who] });
+      const state = (who: Brother): Json => JSON.parse(JSON.stringify(input.states[who])) as Json;
       const { data, error } = await (
         await db()
       ).rpc("bellwake_commit_round", {

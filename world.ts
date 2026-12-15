@@ -44,14 +44,34 @@ export const BASKET: P2 = [-2.25, -7.85];
 export const DRIFTWOOD: P2 = [-5.9, -5.4];
 export const ORANGE_STONE: P2 = [1.7, -1.1];
 export const BAMBOO: P2 = [2.1, -9.5];
+export const GARDEN: P2 = [0.74, -7.45];
 export const ARCHES: P2 = [10.5, -20.6];
 export const CAUSEWAY: readonly P2[] = [
+  [4.4, -7.6],
   [5.5, -9.2],
   [6.7, -11.8],
   [7.7, -14.4],
   [8.6, -16.8],
   [9.3, -18.6],
 ];
+
+/** An old ship aground on a shoal beyond the arches. */
+export const WRECK: P2 = [24, -25.5];
+export const WRECK_SHOAL_TOP = -0.8;
+/** Stones leading east from the arches islet to the wreck; tidal like the first causeway. */
+export const WRECK_WALK: readonly P2[] = [
+  [10.5, -18.5],
+  [12.8, -18.7],
+  [14.3, -20],
+  [16.4, -22.4],
+  [18.5, -23.3],
+  [19.8, -22.9],
+];
+
+/** A continuous, pillar-free walking lane, including the dry wreck lookout. */
+export const TIDAL_ROUTE: readonly P2[] = [...CAUSEWAY, ...WRECK_WALK];
+export const ARCH_PILLAR_Z = ARCHES[1] - 1.4;
+export const WRECK_LOOKOUT: P2 = WRECK_WALK[WRECK_WALK.length - 1]!;
 
 /** True when rain cannot reach (under the sailcloth). */
 export function sheltered(x: number, z: number): boolean {
@@ -78,13 +98,17 @@ function segDist(px: number, pz: number, a: P2, b: P2): number {
   return Math.hypot(px - (a[0] + abx * t), pz - (a[1] + abz * t));
 }
 
-export function causewayDistance(x: number, z: number): number {
+function pathDistance(path: readonly P2[], x: number, z: number): number {
   let best = Infinity;
-  for (let i = 0; i < CAUSEWAY.length - 1; i++) {
-    best = Math.min(best, segDist(x, z, CAUSEWAY[i]!, CAUSEWAY[i + 1]!));
+  for (let i = 0; i < path.length - 1; i++) {
+    best = Math.min(best, segDist(x, z, path[i]!, path[i + 1]!));
   }
   return best;
 }
+
+export const causewayDistance = (x: number, z: number): number => pathDistance(CAUSEWAY, x, z);
+/** Distance to the second tidal walkway, from the arches islet out to the wreck. */
+export const wreckWalkDistance = (x: number, z: number): number => pathDistance(WRECK_WALK, x, z);
 
 export const CAUSEWAY_TOP = -0.09;
 
@@ -111,10 +135,31 @@ export function heightAt(x: number, z: number): number {
   if (s < 3) {
     const d = causewayDistance(x, z);
     const ridge =
-      CAUSEWAY_TOP - (d / 1.25) * (d / 1.25) * 0.9 + (fbm(x * 0.9, z * 0.9, 2) - 0.5) * 0.08;
+      CAUSEWAY_TOP -
+      Math.pow(Math.max(0, d - 0.8) / 1.3, 2) * 0.9 +
+      (fbm(x * 0.9, z * 0.9, 2) - 0.5) * 0.04;
     h = Math.max(h, ridge);
-    const da = Math.hypot(x - ARCHES[0], z - ARCHES[1]);
-    h = Math.max(h, 0.42 - (da / 2.6) * (da / 2.6) * 0.9 + (fbm(x * 0.7, z * 0.7, 2) - 0.5) * 0.2);
+    const da = Math.hypot((x - ARCHES[0]) / 5.2, (z - ARCHES[1]) / 4.1);
+    // Broad level basalt shelf with a softly worn, irregular shoreline.
+    const shelf = 0.55 - Math.pow(Math.max(0, da - 0.62), 2) * 3.2;
+    h = Math.max(h, shelf + (fbm(x * 0.7, z * 0.7, 2) - 0.5) * 0.06);
+    // The outer walkway and the sandy shoal the wreck lies on.
+    if (x > 9) {
+      const dw = wreckWalkDistance(x, z);
+      h = Math.max(
+        h,
+        CAUSEWAY_TOP -
+          Math.pow(Math.max(0, dw - 0.8) / 1.3, 2) * 0.9 +
+          (fbm(x * 0.9, z * 0.9, 2) - 0.5) * 0.04,
+      );
+      const dl = Math.hypot(x - WRECK_LOOKOUT[0], z - WRECK_LOOKOUT[1]);
+      h = Math.max(h, CAUSEWAY_TOP - Math.pow(Math.max(0, dl - 1.1) / 1.2, 2));
+      const ds = Math.hypot(x - WRECK[0], z - WRECK[1]);
+      h = Math.max(
+        h,
+        WRECK_SHOAL_TOP - (ds / 5.5) * (ds / 5.5) * 1.2 + (fbm(x * 0.5, z * 0.5, 2) - 0.5) * 0.14,
+      );
+    }
   }
   // A sand-bottomed pool just outside the foam. Leave the dry shore, rocks and causeway untouched.
   const pool =
@@ -149,8 +194,8 @@ export const SPOT = {
   bambooSitMiso: [2.7, -7.2] as P2,
   restNori: [1.9, -6.5] as P2,
   restMiso: [2.6, -6.05] as P2,
-  archNori: [9.05, -18.75] as P2,
-  archMiso: [9.75, -18.35] as P2,
+  archNori: [10, -18.5] as P2,
+  archMiso: [10.8, -18.15] as P2,
 } as const;
 
 /** Open sand used for chasing. */

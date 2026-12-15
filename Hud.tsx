@@ -6,6 +6,7 @@ import type { Needs, TwinId } from "./types";
 import { WEATHER_LABEL, type WeatherChoice, type WeatherKind } from "./weather";
 import type { Island } from "./island";
 
+import { Telescope } from "lucide-react";
 import { TalkBubble } from "./Talk";
 import { Journal, type JournalTab } from "./Journal";
 import {
@@ -25,7 +26,7 @@ import {
   SunIcon,
   SunriseIcon,
   SunsetIcon,
-} from "./icons";
+} from "./symbols";
 
 type Open = null | "clock" | "journal" | TwinId;
 
@@ -84,8 +85,11 @@ function Choice({
 
 export function Hud({ island }: { island: Island }) {
   const s = useSyncExternalStore(island.subscribe, island.getState, island.getState);
-  const [open, setOpen] = useState<Open>(null);
-  const [tab, setTab] = useState<JournalTab>("story");
+  const showObservatory =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("view") === "observatory";
+  const [open, setOpen] = useState<Open>(showObservatory ? "journal" : null);
+  const [tab, setTab] = useState<JournalTab>(showObservatory ? "observatory" : "story");
   const [hidden, setHidden] = useState(false);
   const [offerSun, setOfferSun] = useState(false);
   const swimming = s.activity === "swim";
@@ -101,6 +105,11 @@ export function Hud({ island }: { island: Island }) {
       }
       if (e.metaKey || e.altKey || e.ctrlKey || e.repeat || open) return;
       if (e.key.toLowerCase() === "s") swim();
+      if (e.key.toLowerCase() === "o") {
+        setHidden(false);
+        setTab("observatory");
+        setOpen("journal");
+      }
       if (e.key.toLowerCase() === "b") island.ringBell();
       if (e.key.toLowerCase() === "h") setHidden((w) => !w);
     };
@@ -332,23 +341,29 @@ export function Hud({ island }: { island: Island }) {
           role="group"
           aria-label="Camera"
         >
-          <button
-            type="button"
-            onClick={() => island.recenter()}
-            aria-label="Recenter on the brothers"
-            className="press grid size-9 place-items-center rounded-full"
-          >
-            <RecenterIcon size={17} />
-          </button>
-          <button
-            type="button"
-            onClick={() => island.toggleOverview()}
-            aria-pressed={s.overview}
-            aria-label={s.overview ? "Return from island overview" : "Pull back to see the island"}
-            className={`press grid size-9 place-items-center rounded-full ${s.overview ? "bg-ink text-paper hover:bg-ink" : ""}`}
-          >
-            <IslandIcon size={18} />
-          </button>
+          {s.webgl && (
+            <>
+              <button
+                type="button"
+                onClick={() => island.recenter()}
+                aria-label="Recenter on the brothers"
+                className="press grid size-9 place-items-center rounded-full"
+              >
+                <RecenterIcon size={17} />
+              </button>
+              <button
+                type="button"
+                onClick={() => island.toggleOverview()}
+                aria-pressed={s.overview}
+                aria-label={
+                  s.overview ? "Return from island overview" : "Pull back to see the island"
+                }
+                className={`press grid size-9 place-items-center rounded-full ${s.overview ? "bg-ink text-paper hover:bg-ink" : ""}`}
+              >
+                <IslandIcon size={18} />
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -363,9 +378,29 @@ export function Hud({ island }: { island: Island }) {
         </div>
         <button
           type="button"
+          id="observatory"
+          aria-label="Observatory"
+          aria-keyshortcuts="O"
+          title="Open the observatory (O)"
+          aria-haspopup="dialog"
+          aria-expanded={open === "journal" && tab === "observatory"}
+          className="press paper pointer-events-auto hidden h-10 items-center gap-2 rounded-full px-3 text-[0.9rem] font-extrabold min-[720px]:flex"
+          onClick={() => {
+            if (open !== "journal" || tab === "observatory") toggle("journal");
+            setTab("observatory");
+          }}
+        >
+          <Telescope size={18} strokeWidth={2.1} />
+          Observatory
+        </button>
+        <button
+          type="button"
           aria-label="Journal"
           id="journal"
-          onClick={() => toggle("journal")}
+          onClick={() => {
+            if (tab === "observatory") setTab("story");
+            if (open !== "journal" || tab !== "observatory") toggle("journal");
+          }}
           aria-expanded={open === "journal"}
           aria-haspopup="dialog"
           className="press paper pointer-events-auto flex h-10 items-center gap-2 rounded-full pl-3 pr-4 text-[0.9rem] font-extrabold"
@@ -387,7 +422,10 @@ export function Hud({ island }: { island: Island }) {
       )}
 
       {/* bottom centre: what they are doing, and the twins */}
-      <div className="absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-2 px-3">
+      <div
+        data-cove-drawer={open === "journal" ? "open" : undefined}
+        className="absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-2 px-3"
+      >
         {(open === "nori" || open === "miso") && (
           <TwinCard
             twin={open}

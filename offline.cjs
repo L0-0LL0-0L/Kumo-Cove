@@ -34,7 +34,7 @@ page = page.replace(
 );
 page = page.replace(
   /<link\s+[^>]*rel="icon"[^>]*href="([^"]+)"[^>]*>/g,
-  (_, src) =>
+  (raw, src) => src.startsWith("data:")?raw:
     '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,' +
     Buffer.from(text(src)).toString("base64") +
     '">',
@@ -56,6 +56,6 @@ if (
   /import\(\s*"\.\/?[^"]*"/g.test(page)
 )
   throw new Error("Export still references external resources.");
-const output = path.resolve(src, "Nori-and-Miso.html");
+const output = path.resolve(src, "Kumo-Cove-v1.1.html");
 fs.writeFileSync(output, page);
 console.log("Offline export written to", output);

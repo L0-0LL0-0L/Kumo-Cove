@@ -2,6 +2,17 @@
  * The living island: two brothers with separate needs who decide, together, what to do next.
  * Pure TypeScript: no rendering, no DOM. The renderer only draws this state.
  */
+import {
+  freshLife,
+  isExperience,
+  nextWork,
+  parseLife,
+  ready,
+  reflect,
+  witness,
+  type Life,
+  type Works,
+} from "./life";
 import { TIME_PRESETS, dayOf, daylight, hourOf, isDusk, isNight, type TimePreset } from "./clock";
 import { angleDiff, clamp, damp, dist, makeRng, type P2 } from "./mathx";
 import { BEACH_FINDS, MEMORY_LINES, TWIN_NAME, type MemoryKind } from "./story";
@@ -14,6 +25,7 @@ import {
   type WeatherLevels,
 } from "./weather";
 import {
+  GARDEN,
   LAGOON,
   inLagoon,
   ARCHES,
@@ -30,7 +42,9 @@ import {
   SPOT,
   TAG_FIELD,
   TENT_FRONT,
-  causewayDistance,
+  TIDAL_ROUTE,
+  WRECK,
+  WRECK_LOOKOUT,
   causewayOpen,
   heightAt,
   inland,
@@ -53,6 +67,7 @@ export interface SaveData {
   worldSeconds: number;
   needs: Record<TwinId, Needs>;
   memories: Memory[];
+  life?: Life;
   counters: Counters;
 }
 
@@ -153,6 +168,10 @@ export class Simulation {
   readonly nori: Twin;
   readonly miso: Twin;
   readonly orange: Orange;
+  life: Life = freshLife();
+  private lastReflectionCheck = -1;
+  private leader: TwinId | null = null;
+  private lastProject = -120;
   worldSeconds = 0;
   weather: WeatherLevels = { ...WEATHER_LEVELS.clear };
   weatherKind: WeatherKind = "clear";
@@ -168,7 +187,12 @@ export class Simulation {
 
   private rand: () => number;
   /** A model chooses intent. Physics and the weather can always veto it. */
-  private intent: { choice: ActivityId; expires: number; token: string } | null = null;
+  private intent: {
+    choice: ActivityId;
+    who?: TwinId | undefined;
+    expires: number;
+    token: string;
+  } | null = null;
   private lastDip = -Infinity;
   private swimRequested = false;
   private headingHome = false;
@@ -215,7 +239,7 @@ export class Simulation {
     this.intent = null;
     this.activeDecision = "";
   }
-  plan(choice: ActivityId, validSeconds: number, token: string) {
+  plan(choice: ActivityId, validSeconds: number, token: string, who?: TwinId) {
     if (
       !token ||
       validSeconds <= 0 ||
@@ -224,7 +248,7 @@ export class Simulation {
     )
       return;
     this.hostedUntil = this.elapsed + validSeconds;
-    this.intent = { choice, expires: this.hostedUntil, token };
+    this.intent = { choice, who, expires: this.hostedUntil, token };
   }
   private takeIntent(force = false) {
     const i = this.intent;
@@ -247,6 +271,7 @@ export class Simulation {
     )
       return false;
     if (
+      ((id === "plant" || id === "patch") && !ready(this.life.camp, id)) ||
       (id === "swim" && !this.safeToSwim) ||
       (id === "rain" && this.weather.rain < 0.2) ||
       (id === "sleep" && !isNight(this.hour)) ||
@@ -263,6 +288,7 @@ export class Simulation {
     this.intent = null;
     if (this.activity !== id || !this.script) this.begin(id);
     this.activeDecision = i.token;
+    this.leader = i.who ?? null;
     this.decisionCount++;
     return true;
   }
@@ -381,6 +407,7 @@ export class Simulation {
       worldSeconds: this.worldSeconds,
       needs: { nori: { ...this.nori.needs }, miso: { ...this.miso.needs } },
       memories: this.memories.slice(-MAX_MEMORIES),
+      life: parseLife(this.life) ?? freshLife(),
       counters: { ...this.counters },
     };
   }
@@ -388,6 +415,7 @@ export class Simulation {
   /** Restore a saved world and live through the time the visitor was away. */
   restore(data: SaveData): void {
     if (data.v !== SAVE_VERSION) return;
+    this.life = parseLife(data.life) ?? freshLife();
     this.worldSeconds = data.worldSeconds;
     this.nori.needs = { ...freshNeeds(), ...data.needs.nori };
     this.miso.needs = { ...freshNeeds(), ...data.needs.miso };
@@ -463,6 +491,15 @@ export class Simulation {
       if (this.script === s) this.script = null;
     }
     this.separate();
+    // Check once a simulated second during rest. A night spanning midnight is one night.
+    if (
+      this.lastReflectionCheck !== Math.floor(this.elapsed) &&
+      !this.timeChoice &&
+      this.twins.every((t) => t.posture === "curl")
+    ) {
+      this.lastReflectionCheck = Math.floor(this.elapsed);
+      reflect(this.life, this.day, this.naturalHour);
+    }
   }
 
   // --- Internals ------------------------------------------------------
@@ -485,7 +522,8 @@ export class Simulation {
     let w = 0.24 + 0.66 * daylight(this.hour) - 0.34 * this.weather.rain - 0.14 * this.weather.wind;
     const fire = dist(t.x, t.z, FIRE[0], FIRE[1]);
     if (fire < 2.2) w = Math.max(w, 1.05 - fire * 0.12);
-    if (sheltered(t.x, t.z)) w += 0.22 + (t.posture === "curl" ? 0.2 : 0);
+    if (sheltered(t.x, t.z))
+      w += (this.life.camp.brace ? 0.32 : 0.22) + (t.posture === "curl" ? 0.2 : 0);
     const bro = this.brother(t);
     if (dist(t.x, t.z, bro.x, bro.z) < 0.9) w += 0.1;
     return clamp(w);
@@ -602,6 +640,31 @@ export class Simulation {
     if (
       calm &&
       !urgent &&
+      this.hostedUntil <= this.elapsed &&
+      this.elapsed > 55 &&
+      this.elapsed - this.lastProject > 50
+    ) {
+      const project = nextWork(this.life);
+      if (project && last !== project) {
+        this.lastProject = this.elapsed;
+        return project;
+      }
+      const goal = this.life.nights.at(-1)?.focus;
+      if (
+        goal &&
+        goal !== "wreck" &&
+        this.life.nights.at(-1)?.day === this.day - 1 &&
+        this.hour < 9 &&
+        ["tag", "comb", "bamboo", "toss"].includes(goal) &&
+        goal !== last
+      ) {
+        this.lastProject = this.elapsed;
+        return goal;
+      }
+    }
+    if (
+      calm &&
+      !urgent &&
       last !== undefined &&
       last !== "interlude" &&
       last !== "bell" &&
@@ -624,6 +687,7 @@ export class Simulation {
 
   private begin(id: ActivityId, script?: Script): void {
     this.activity = id;
+    this.leader = null;
     this.activeDecision = "";
     if (id === "swim") {
       this.headingHome = false;
@@ -653,6 +717,9 @@ export class Simulation {
 
   private scriptFor(id: ActivityId): Script {
     switch (id) {
+      case "patch":
+      case "plant":
+        return this.makeCamp(id);
       case "swim":
         return this.swim();
       case "toss":
@@ -737,6 +804,19 @@ export class Simulation {
     hour?: number,
     fill?: string,
   ): void {
+    // Only a completed physical action counts. Offline catch-up uses an explicit timestamp.
+    if (at === undefined && isExperience(kind)) {
+      const event = witness(this.life, {
+        kind,
+        day: this.day,
+        hour: this.hour,
+        weather: this.weatherKind,
+        who: this.leader ?? who,
+        low: causewayOpen(this.tide),
+        decision: !!this.activeDecision,
+      });
+      if (!event) return;
+    }
     const lines = MEMORY_LINES[kind][who];
     const line = lines[Math.floor(this.rand() * lines.length)] ?? lines[0] ?? "";
     const text = line
@@ -841,21 +921,29 @@ export class Simulation {
   }
 
   private route(t: Twin, target: P2): P2[] {
-    const offshoreNow = inland(t.x, t.z) < 0.6 && causewayDistance(t.x, t.z) < 2.5;
+    const offshoreNow = inland(t.x, t.z) < 0.6;
     const offshoreTarget = inland(target[0], target[1]) < 0.6;
-    if (offshoreNow === offshoreTarget) return [target];
-    let nearest = 0;
-    let best = Infinity;
-    CAUSEWAY.forEach((p, i) => {
-      const d = dist(t.x, t.z, p[0], p[1]);
-      if (d < best) {
-        best = d;
-        nearest = i;
-      }
-    });
+    if (!offshoreNow && !offshoreTarget) return [target];
+    const nearest = (x: number, z: number) => {
+      let best = Infinity;
+      let index = 0;
+      TIDAL_ROUTE.forEach((p, i) => {
+        const d = dist(x, z, p[0], p[1]);
+        if (d < best) {
+          best = d;
+          index = i;
+        }
+      });
+      return index;
+    };
+    const from = offshoreNow ? nearest(t.x, t.z) : 0;
+    const to = offshoreTarget ? nearest(target[0], target[1]) : 0;
+    const direction = from <= to ? 1 : -1;
     const path: P2[] = [];
-    if (offshoreNow) for (let i = nearest; i >= 0; i--) path.push(CAUSEWAY[i]!);
-    else for (let i = 0; i < CAUSEWAY.length; i++) path.push(CAUSEWAY[i]!);
+    for (let i = from; ; i += direction) {
+      path.push(TIDAL_ROUTE[i]!);
+      if (i === to) break;
+    }
     path.push(target);
     return path;
   }
@@ -919,8 +1007,8 @@ export class Simulation {
     // Leave the tent by its open front, never through the sailcloth.
     if (sheltered(t.x, t.z) && !sheltered(last[0], last[1])) path.unshift(SPOT.tentMouth);
     t.look = "ahead";
-    let guard = 0;
     for (let i = 0; i < path.length; i++) {
+      let guard = 0;
       const p = path[i]!;
       const final = i === path.length - 1;
       for (;;) {
@@ -1350,7 +1438,7 @@ export class Simulation {
     this.g(nori, "give");
     this.g(miso, "hug");
     yield* this.wait(1.2);
-    this.effects = { hunger: 0.085, bond: 0.004, energy: 0.002 };
+    this.effects = { hunger: 0.085 + 0.007 * this.life.camp.shoots, bond: 0.004, energy: 0.002 };
     this.g(nori, "eat");
     this.g(miso, "eat");
     yield* this.wait(7.5 + this.rand() * 2);
@@ -1362,6 +1450,52 @@ export class Simulation {
     yield* this.wait(1.2);
   }
 
+  private *makeCamp(task: Works): Script {
+    const n = this.nori,
+      m = this.miso,
+      garden = task === "plant";
+    if (!ready(this.life.camp, task)) return;
+    const target = garden ? GARDEN : SPOT.tentMouth;
+    const a: P2 = garden ? [GARDEN[0] - 0.57, GARDEN[1] + 0.64] : SPOT.shelterNori;
+    const b: P2 = garden ? [GARDEN[0] + 0.57, GARDEN[1] + 0.64] : SPOT.shelterMiso;
+    this.say(
+      garden
+        ? "Nori carries a cutting. Miso guards the last cup of rain."
+        : "One bamboo spar and a strand of beach fibre for the roof.",
+    );
+    n.carry = "bamboo";
+    m.carry = garden ? "cup" : "none";
+    yield* this.par(
+      this.go(n, a, WALK_SPEED, this.facing(n, target)),
+      this.go(m, b, WALK_SPEED, this.facing(m, target)),
+    );
+    if (!ready(this.life.camp, task)) return;
+    this.effects = { bond: 0.007, play: 0.008 };
+    this.g(n, garden ? "dig" : "hold");
+    this.g(m, garden ? "cup" : "give");
+    this.lookAt(n, target[0], target[1], garden ? 0.05 : 1.5);
+    this.lookAt(m, target[0], target[1], garden ? 0.05 : 1.5);
+    this.say(
+      garden
+        ? "A hollow for the roots and a little water."
+        : "Nori holds the spar. Miso threads the knot.",
+    );
+    yield* this.wait(3.1);
+    this.g(m, garden ? "bend" : "pluck");
+    this.g(n, garden ? "pluck" : "give");
+    yield* this.wait(2.3);
+    if (!ready(this.life.camp, task)) return;
+    this.remember(garden ? "miso" : "nori", task);
+    this.say(
+      garden
+        ? "A new bamboo plant beside the tent."
+        : "The new brace keeps the wind out of their beds.",
+    );
+    m.carry = n.carry = "none";
+    this.g(n, "wave");
+    this.g(m, "cheer");
+    yield* this.wait(2.5);
+  }
   private *rainShelter(): Script {
     const { nori, miso } = this;
     this.effects = { bond: 0.005 };
@@ -1606,6 +1740,20 @@ export class Simulation {
     while (sat < 6 && causewayOpen(this.tide + 0.03)) sat += yield;
     miso.lean = 0;
     this.remember(this.either(), "arches");
+    // Only extend the visit while there is ample low-water time to return.
+    if (this.tide < -0.24) {
+      this.say("The outer stones lead to the old ship. Fish flicker beside its bow.");
+      yield* this.par(
+        this.go(nori, [WRECK_LOOKOUT[0] - 0.3, WRECK_LOOKOUT[1] + 0.25], WALK_SPEED * 1.5),
+        this.go(miso, [WRECK_LOOKOUT[0] + 0.3, WRECK_LOOKOUT[1] + 0.4], WALK_SPEED * 1.5),
+      );
+      this.remember(this.either(), "wreck");
+      this.lookAt(nori, WRECK[0], WRECK[1], 2);
+      this.lookAt(miso, WRECK[0], WRECK[1], 2);
+      this.g(miso, "point");
+      yield* this.wait(4);
+      this.g(miso, "none");
+    }
     this.say("The water is coming back. Home along the stones.");
     yield* this.par(
       this.go(nori, [CAUSEWAY[0]![0] - 0.9, CAUSEWAY[0]![1] + 0.9], WALK_SPEED * 1.5),

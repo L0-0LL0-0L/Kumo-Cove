@@ -1,0 +1,132 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { aspiration, freshLife, parseLife, reflect, witness, personal } from "./life";
+import { concept, embedBatch, finishRound } from "./learning.server";
+import { CHOOSE, readOpenAiText } from "./openai.server";
+import { toPublicPayload, type Beat } from "./contract";
+const needs = { food: 80, warmth: 90, play: 60, energy: 80, bond: 40 };
+const initial = () => ({ life: freshLife(), last: null, needs: { nori: needs, miso: needs } });
+const beats: Beat[] = Array.from({ length: 5 }, () => ({
+  activity: "swim",
+  leader: "miso",
+  nori: "Careful.",
+  miso: "Follow me!",
+}));
+const past = { startedAtMs: 1000, generatedAtMs: 331000, interval: 300, round: 12, beats };
+const entry = {
+  kind: "comb",
+  who: "nori",
+  day: 4,
+  hour: 8,
+  weather: "clear",
+  decision: true,
+  low: false,
+} as const;
+describe("Kumo Cove memory", () => {
+  it("lets the twins take different roles without saturating all traits over long runs", () => {
+    const l = freshLife();
+    expect(aspiration(l, "nori")).toBe("bamboo");
+    expect(aspiration(l, "miso")).toBe("comb");
+    for (let day = 0; day < 35; day++) {
+      for (const kind of [
+        "comb",
+        "bamboo",
+        "swim",
+        "arches",
+        "fire",
+        "rain",
+        "tag",
+        "toss",
+      ] as const)
+        witness(l, { ...entry, kind, day, who: kind === "comb" ? "miso" : "nori" });
+      reflect(l, day, 23);
+    }
+    expect(l.nori.care).toBeGreaterThan(l.miso.care);
+    expect(l.miso.curiosity).toBeGreaterThan(l.nori.curiosity);
+    expect(Math.max(l.nori.confidence, l.miso.confidence)).toBeLessThan(100);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  it("does not turn an unsafe swimming proposal or future plan into an event", () => {
+    const a = finishRound(initial(), past, past.generatedAtMs + 45000);
+    expect(a.events.every((e) => e.payload.kind !== "swim")).toBe(true);
+    expect(a.state.life.miso.practice.swim).toBeUndefined();
+    expect(finishRound(initial(), past, past.generatedAtMs).events).toHaveLength(0);
+  });
+  it("replays a shared round deterministically with two perspectives per experience", () => {
+    const day = { ...past, generatedAtMs: 1000 };
+    const a = finishRound(initial(), day, 301000);
+    expect(a.events.length).toBeGreaterThan(1);
+    expect(a.memories).toHaveLength(2 * a.events.length);
+    expect(a.memories[0]?.note).not.toBe(a.memories[1]?.note);
+    expect(a.memories[0]?.embedding).toHaveLength(128);
+    expect(a).toEqual(finishRound(initial(), day, 500000));
+    expect(parseLife(a.state.life)).toEqual(a.state.life);
+  });
+  it("derives private notes and one reflection per panda per night from real events", () => {
+    const l = freshLife();
+    const e = witness(l, entry)!;
+    expect(personal(e, "miso")).not.toEqual(personal(e, "nori"));
+    expect(witness(l, { ...entry, kind: "patch" })).toBeNull();
+    witness(l, { ...entry, kind: "bamboo" });
+    expect(witness(l, { ...entry, kind: "patch" })).not.toBeNull();
+    expect(l.camp).toMatchObject({ cuttings: 0, fibre: 0, brace: true });
+    expect(reflect(l, 4, 12)).toHaveLength(0);
+    expect(reflect(l, 4, 22).map((n) => n.who)).toEqual(["nori", "miso"]);
+    expect(reflect(l, 5, 1)).toEqual([]);
+    expect(l.nori.care).toBeGreaterThan(76);
+    expect(l.nights.every((n) => l.events.some((x) => x.id === n.evidence))).toBe(true);
+  });
+  it("keeps public data bounded and rejects invented fields", () => {
+    const l = freshLife();
+    for (let i = 0; i < 150; i++) {
+      witness(l, { ...entry, day: i });
+      reflect(l, i, 22);
+    }
+    expect(l.events).toHaveLength(72);
+    expect(l.nights).toHaveLength(14);
+    const p = toPublicPayload(
+      {
+        source: "ai",
+        round: 2,
+        generated_at: new Date(100).toISOString(),
+        started_at: new Date(0).toISOString(),
+        beats,
+        recent: [],
+        interval_seconds: 300,
+      },
+      200,
+      { round: 1, life: { ...l, nori: { ...l.nori, note: "SECRET" }, raw: "SECRET" } },
+    );
+    expect(p.observatory?.life).toEqual(l);
+    expect(JSON.stringify(p)).not.toContain("SECRET");
+    expect(parseLife({ ...l, camp: { ...l.camp, cuttings: -1 } })).toBeNull();
+  });
+  it("matches related island concepts in the local fallback", () => {
+    const sim = (s: string) => concept(s).reduce((p, v, i) => p + v * concept("downpour")[i]!, 0);
+    expect(sim("rain")).toBeGreaterThan(sim("fire"));
+  });
+  it("batches two queries and pending notes in one ordered embedding request", async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({
+        data: [2, 1, 0].map((index) => ({ index, embedding: Array(512).fill(index + 1) })),
+      }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const vectors = await embedBatch(["nori", "miso", "the first storm"], "test");
+    expect(vectors.map((v) => v[0])).toEqual([1, 2, 3]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await expect(embedBatch(Array(35).fill("x"), "test")).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it("never retries when an embedding request fails", async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 429 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(embedBatch(["a", "b"], "test")).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it("accepts only a single recognised tool invocation", () => {
+    const call = { type: "function_call", name: CHOOSE, arguments: "{}" };
+    expect(readOpenAiText({ output: [call] })).toBe("{}");
+    expect(readOpenAiText({ output: [call, call] })).toBe("");
+    expect(readOpenAiText({ output: [{ ...call, name: "other" }] })).toBe("");
+  });
+});

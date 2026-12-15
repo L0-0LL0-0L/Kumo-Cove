@@ -2,7 +2,7 @@
 import * as THREE from "three";
 
 import { fbm, makeRng, smoothstep, vnoise } from "./mathx";
-import { ARCHES, CAMP, causewayDistance, heightAt, inland } from "./world";
+import { ARCHES, CAMP, causewayDistance, heightAt, inland, wreckWalkDistance } from "./world";
 
 import { tideUniform } from "./materials";
 
@@ -82,7 +82,11 @@ export function createTerrain(material: THREE.Material): THREE.Mesh {
     if (j > 0) c.lerp(jungleA, j).lerp(jungleB, j * n2);
     if (ny < 0.8 && y > 1.5) c.lerp(rockC, smoothstep(0.8, 0.62, ny));
     if (s < 2.5) {
-      const cw = Math.min(causewayDistance(x, z), Math.hypot(x - ARCHES[0], z - ARCHES[1]) * 0.5);
+      const cw = Math.min(
+        causewayDistance(x, z),
+        Math.hypot((x - ARCHES[0]) / 5.2, (z - ARCHES[1]) / 4.1) * 0.8,
+        wreckWalkDistance(x, z) * 0.74,
+      );
       const stone = smoothstep(1.25, 0.6, cw + (n2 - 0.5) * 0.5) * smoothstep(2.5, 0.5, s);
       if (stone > 0) c.lerp(basalt, stone);
     }

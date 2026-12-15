@@ -2,11 +2,11 @@
 import { AGENT_JSON_SCHEMA } from "./contract";
 
 export const OPENAI_URL = "https://api.openai.com/v1/responses";
-// Chosen from the models the owner's key can use (gpt-5-mini is not offered to it).
-export const BELLWAKE_MODEL: string = "gpt-4.1-mini";
+export const BELLWAKE_MODEL: string = "gpt-6-luna";
+export const CHOOSE = "choose_island_actions";
 /** Only the gpt-5 family accepts a reasoning setting; 4.x models reject it. */
 const reasoningFor = (model: string) =>
-  model.startsWith("gpt-5") ? { reasoning: { effort: "minimal" } } : {};
+  ["gpt-5-mini", "gpt-5-nano"].includes(model) ? { reasoning: { effort: "minimal" } } : {};
 
 export class ProviderError extends Error {
   constructor(readonly code: string) {
@@ -23,14 +23,18 @@ export function buildOpenAiRequest(system: string, user: string, model = BELLWAK
     ...reasoningFor(model),
     max_output_tokens: 1600,
     store: false,
-    text: {
-      format: {
-        type: "json_schema",
-        name: "brother_turn",
+    parallel_tool_calls: false,
+    tools: [
+      {
+        type: "function",
+        name: CHOOSE,
+        description:
+          "Choose five joint activities and your own remarks. The game enforces tide, weather and material rules.",
+        parameters: AGENT_JSON_SCHEMA,
         strict: true,
-        schema: AGENT_JSON_SCHEMA,
       },
-    },
+    ],
+    tool_choice: { type: "function", name: CHOOSE },
   };
 }
 
@@ -40,6 +44,16 @@ export function readOpenAiText(body: unknown): string {
   if ("status" in body && body.status !== "completed") return "";
   const output = body.output;
   if (!Array.isArray(output)) return "";
+  const calls = output.filter((p) => p && typeof p === "object" && p.type === "function_call");
+  if (calls.length) {
+    const call = calls[0];
+    return calls.length === 1 &&
+      call.name === CHOOSE &&
+      typeof call.arguments === "string" &&
+      (!call.status || call.status === "completed")
+      ? call.arguments
+      : "";
+  }
   let text = "";
   for (const item of output) {
     if (typeof item !== "object" || item === null || !("content" in item)) continue;
@@ -87,6 +101,7 @@ export async function generateBrotherTurn(system: string, user: string): Promise
   try {
     response = await fetch(OPENAI_URL, {
       method: "POST",
+      signal: AbortSignal.timeout(24000),
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify(buildOpenAiRequest(system, user)),
     });

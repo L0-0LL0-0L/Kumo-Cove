@@ -59,6 +59,9 @@ export const TWIN_ABOUT: Record<TwinId, string> = {
 };
 
 export type MemoryKind =
+  | "plant"
+  | "patch"
+  | "wreck"
   | "swim"
   | "toss"
   | "tag"
@@ -78,6 +81,18 @@ type Lines = Record<TwinId, readonly string[]>;
 
 /** {n} is replaced with a count, {find} with a beach find. */
 export const MEMORY_LINES: Record<MemoryKind, Lines> = {
+  patch: {
+    nori: ["A spar, some fibre and a knot Miso can undo. The roof holds."],
+    miso: ["We made a new arm for the tent. It reaches out over both beds."],
+  },
+  plant: {
+    nori: ["We put a saved cutting in the sandy soil and watered it together."],
+    miso: ["I tucked the cutting in and Nori gave it a drink. I hope it likes us."],
+  },
+  wreck: {
+    nori: ["We made it all the way to the lookout. We stayed on the dry stones."],
+    miso: ["I can see the old ship from here. I wonder who sleeps in the cabin."],
+  },
   toss: {
     nori: [
       "{n} catches before the orange touched sand. I am keeping count so Miso does not have to.",

@@ -75,6 +75,8 @@ export interface Orange {
 }
 
 export type ActivityId =
+  | "plant"
+  | "patch"
   | "swim"
   | "toss"
   | "tag"

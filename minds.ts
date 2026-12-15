@@ -1,7 +1,10 @@
+import { parseLife, type Life } from "./life";
 import type { ActivityId, TwinId } from "./types";
 import type { Simulation } from "./sim";
 
 export const choices = [
+  "patch",
+  "plant",
   "swim",
   "toss",
   "tag",
@@ -17,6 +20,7 @@ type Plan = { activity: (typeof choices)[number]; leader: TwinId; nori: string; 
 type Said = { who: TwinId; text: string };
 type Exchange = Said & { round: number; atMs: number };
 export type Snapshot = {
+  observatory?: { round: number; life: Life };
   version: 1;
   serverTimeMs: number;
   startedAtMs: number;
@@ -74,6 +78,18 @@ export function parseWorld(x: unknown): Snapshot | null {
     beats: [],
     recent,
   };
+  const shared = x.observatory;
+  if (
+    obj(shared) &&
+    num(shared.round) &&
+    shared.round > 0 &&
+    Number.isSafeInteger(shared.round) &&
+    shared.round <= out.round &&
+    "life" in shared
+  ) {
+    const life = parseLife(shared.life);
+    if (life) out.observatory = { life, round: shared.round };
+  }
   if (x.source === "waiting") return out;
   if (
     !num(x.generatedAtMs) ||
@@ -106,6 +122,14 @@ export function parseWorld(x: unknown): Snapshot | null {
 
 type Pair = [TwinId, string, string];
 const island: Record<ActivityId, Pair[]> = {
+  patch: [
+    ["nori", "Can you hold that end for seven seconds?", "I can do eight if you ask nicely!"],
+    ["miso", "My knot looks like a crab.", "Good. Crabs are hard to shake loose."],
+  ],
+  plant: [
+    ["miso", "What shall we call our first little tree?", "Breakfast. In a year or two."],
+    ["nori", "Just a sip. We need some too.", "A sip for each of its ears."],
+  ],
   swim: [
     [
       "miso",
@@ -202,12 +226,23 @@ export class Conversation {
     const snap = parseWorld(data);
     if (!snap || snap.serverTimeMs < this.lastGood || snap.round < this.lastSnapshotRound)
       return false;
+    if (
+      snap.source === "ai" &&
+      snap.observatory &&
+      snap.observatory.round > (this.snapshot?.observatory?.round ?? 0) &&
+      snap.serverTimeMs - snap.generatedAtMs < snap.intervalSeconds * 1000
+    ) {
+      this.sim.life.camp = { ...snap.observatory.life.camp };
+    }
     this.lastGood = snap.serverTimeMs;
     this.lastSnapshotRound = snap.round;
     this.snapshot = snap;
     this.received = now;
     if (snap.source === "ai") this.sim.synchronise((snap.serverTimeMs - snap.startedAtMs) / 1000);
     return true;
+  }
+  get observatory() {
+    return this.snapshot?.observatory;
   }
   get archive() {
     return (this.snapshot?.recent ?? []).filter((x) => x.round <= this.lastSnapshotRound);
@@ -254,7 +289,7 @@ export class Conversation {
       a = this.active(now);
     if (a && a.key !== this.sent) {
       this.sent = a.key;
-      sim.plan(a.plan.activity, a.ttl, a.key);
+      sim.plan(a.plan.activity, a.ttl, a.key, a.plan.leader);
       if (!this.round) this.clear();
     }
     if (!a && this.round) {

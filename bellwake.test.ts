@@ -18,7 +18,12 @@ import {
   readOpenAiText,
 } from "./openai.server";
 import type { AgentState } from "./prompts.server";
-import { runRound, type CommitInput, type RoundStore, type WorldState } from "./round.server";
+import {
+  runRound,
+  type CommitInput,
+  type RoundStore,
+  type WorldState,
+} from "./round.server";
 
 const turn = (prefix: string, activity: AgentOutput["proposal"]): AgentOutput => ({
   say: `${prefix} says let's go`,
@@ -154,8 +159,10 @@ describe("a round", () => {
     const saved = log.commits[0];
     expect(saved?.initiator).toBe("nori");
     expect(saved?.beats.map((b) => b.activity)).toEqual(["swim", "toss", "swim", "toss", "swim"]);
-    expect(saved?.states.nori.memory.at(-1)).toBe("Round 1: Nori private note");
-    expect(saved?.states.miso.memory.at(-1)).toBe("Round 1: Miso private note");
+    expect(saved?.states.nori.memory).toEqual(["NORI-SECRET knot count"]);
+    expect(saved?.states.nori.history.at(-1)).toContain("we proposed");
+    expect(saved?.states.miso.memory).toEqual(["MISO-SECRET crab name"]);
+    expect(saved?.states.nori.needs).toEqual(state("").needs);
   });
 
   it("lets Miso speak first on even rounds", async () => {
@@ -302,13 +309,14 @@ describe("direct OpenAI call", () => {
       instructions: "sys",
       input: "usr",
       store: false,
-      text: { format: { type: "json_schema", strict: true } },
+      tool_choice: { type: "function", name: "choose_island_actions" },
+      tools: [{ type: "function", strict: true }],
     });
     expect(buildOpenAiRequest("sys", "usr", "gpt-4.1-mini")).not.toHaveProperty("reasoning");
     expect(buildOpenAiRequest("sys", "usr", "gpt-5-nano")).toMatchObject({
       reasoning: { effort: "minimal" },
     });
-    expect(body.text.format.schema.additionalProperties).toBe(false);
+    expect(body.tools[0]!.parameters.additionalProperties).toBe(false);
   });
 
   it("reads only completed output text", () => {
