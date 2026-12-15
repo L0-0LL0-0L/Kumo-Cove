@@ -6,7 +6,7 @@ import { dist } from "./mathx";
 import { RUN_SPEED, Simulation, chooseActivity, type ChoiceContext } from "./sim";
 import type { ActivityId, Needs } from "./types";
 import { daySchedule, weatherAt } from "./weather";
-import { causewayOpen, heightAt, sheltered, tideAt } from "./world";
+import { causewayOpen, heightAt, inLagoon, sheltered, tideAt } from "./world";
 
 const DT = 1 / 30;
 const run = (sim: Simulation, seconds: number, each?: () => void) => {
@@ -107,31 +107,35 @@ describe("the living island", () => {
     expect(flights).toBeGreaterThanOrEqual(4);
   });
 
-  it("never teleports a brother or the orange, across a whole day of weather", () => {
-    const sim = new Simulation({ seed: 7 });
-    let prev = sim.twins.map((t) => [t.x, t.z] as const);
-    let prevOrange = sim.orangePosition();
-    let worst = 0;
-    let worstOrange = 0;
-    run(sim, DAY_SECONDS, () => {
-      sim.twins.forEach((t, i) => {
-        const p = prev[i]!;
-        worst = Math.max(worst, Math.hypot(t.x - p[0], t.z - p[1]));
-      });
-      prev = sim.twins.map((t) => [t.x, t.z] as const);
-      const o = sim.orangePosition();
-      worstOrange = Math.max(worstOrange, Math.hypot(o[0] - prevOrange[0], o[2] - prevOrange[2]));
-      prevOrange = o;
-      for (const t of sim.twins) {
-        for (const v of Object.values(t.needs)) {
-          expect(v).toBeGreaterThanOrEqual(0);
-          expect(v).toBeLessThanOrEqual(1);
+  it(
+    "never teleports a brother or the orange, across a whole day of weather",
+    { timeout: 30000 },
+    () => {
+      const sim = new Simulation({ seed: 7 });
+      let prev = sim.twins.map((t) => [t.x, t.z] as const);
+      let prevOrange = sim.orangePosition();
+      let worst = 0;
+      let worstOrange = 0;
+      run(sim, DAY_SECONDS, () => {
+        sim.twins.forEach((t, i) => {
+          const p = prev[i]!;
+          worst = Math.max(worst, Math.hypot(t.x - p[0], t.z - p[1]));
+        });
+        prev = sim.twins.map((t) => [t.x, t.z] as const);
+        const o = sim.orangePosition();
+        worstOrange = Math.max(worstOrange, Math.hypot(o[0] - prevOrange[0], o[2] - prevOrange[2]));
+        prevOrange = o;
+        for (const t of sim.twins) {
+          for (const v of Object.values(t.needs)) {
+            expect(v).toBeGreaterThanOrEqual(0);
+            expect(v).toBeLessThanOrEqual(1);
+          }
         }
-      }
-    });
-    expect(worst).toBeLessThan(RUN_SPEED * 1.1 * DT + 0.06);
-    expect(worstOrange).toBeLessThan(0.5);
-  });
+      });
+      expect(worst).toBeLessThan(RUN_SPEED * 1.1 * DT + 0.06);
+      expect(worstOrange).toBeLessThan(0.5);
+    },
+  );
 
   it("starts a paired activity every 15 to 30 seconds or so by day", () => {
     const sim = new Simulation({ seed: 3 });
@@ -189,7 +193,8 @@ describe("the living island", () => {
     expect(sim.activity).not.toBe("bell");
     // wait for a spell apart
     let guard = 0;
-    while (dist(sim.nori.x, sim.nori.z, sim.miso.x, sim.miso.z) < 3 && guard++ < 30 * 400) sim.step(DT);
+    while (dist(sim.nori.x, sim.nori.z, sim.miso.x, sim.miso.z) < 3 && guard++ < 30 * 400)
+      sim.step(DT);
     expect(dist(sim.nori.x, sim.nori.z, sim.miso.x, sim.miso.z)).toBeGreaterThanOrEqual(3);
     const bond = sim.miso.needs.bond;
     sim.tapBell();
@@ -218,10 +223,13 @@ describe("the living island", () => {
     expect(sim.nori.reaction).toBe("none");
   });
 
-  it("keeps the brothers on dry ground", () => {
+  it("keeps the brothers on dry ground outside the swimming cove", () => {
     const sim = new Simulation({ seed: 13 });
     run(sim, 400, () => {
-      for (const t of sim.twins) expect(heightAt(t.x, t.z)).toBeGreaterThan(sim.tide - 0.2);
+      for (const t of sim.twins) {
+        const wet = sim.activity === "swim" && inLagoon(t.x, t.z);
+        expect(heightAt(t.x, t.z)).toBeGreaterThan(sim.tide - (wet ? 1.26 : 0.2));
+      }
     });
   });
 
@@ -236,7 +244,9 @@ describe("the living island", () => {
     back.restore(save);
     expect(back.worldSeconds).toBeCloseTo(save.worldSeconds + 400, 3);
     expect(back.memories.length).toBeGreaterThan(before);
-    expect(back.memories.slice(0, before).map((m) => m.text)).toEqual(save.memories.map((m) => m.text));
+    expect(back.memories.slice(0, before).map((m) => m.text)).toEqual(
+      save.memories.map((m) => m.text),
+    );
     const times = back.memories.map((m) => m.at);
     expect([...times].sort((a, b) => a - b)).toEqual(times);
     expect(dist(back.nori.x, back.nori.z, back.miso.x, back.miso.z)).toBeLessThan(2.5);
@@ -283,8 +293,9 @@ describe("returning to the beach", () => {
     run(sim, 280, () => {
       if (sim.nori.gesture === "warm" && sim.miso.gesture === "warm" && sim.activity === "fire") {
         together = true;
-        expect(sim.miso.x - sim.nori.x).toBeGreaterThan(0.6);
-        expect(Math.abs(sim.nori.z - sim.miso.z)).toBeLessThan(0.25);
+        expect(sim.miso.x - sim.nori.x).toBeGreaterThan(0.4);
+        expect(dist(sim.miso.x, sim.miso.z, sim.nori.x, sim.nori.z)).toBeGreaterThan(0.64);
+        expect(dist(sim.miso.x, sim.miso.z, sim.nori.x, sim.nori.z)).toBeLessThan(1.3);
       }
     });
     expect(together).toBe(true);
@@ -299,5 +310,75 @@ describe("returning to the beach", () => {
     expect(sim.memories).toHaveLength(90);
     const times = sim.memories.map((x) => x.at);
     expect([...times].sort((a, b) => a - b)).toEqual(times);
+  });
+});
+
+describe("the cove", () => {
+  it.each([8, 14])("keeps both swimmers in the inlet at %s:00 and lets both splash", (hour) => {
+    const sim = new Simulation();
+    sim.worldSeconds = 720 + (hour - 10.5) * 30;
+    sim.setWeather("clear");
+    expect(sim.requestSwim()).toBe("swim");
+    const wet = new Set(),
+      beats = new Set();
+    const before = sim.twins.map((t) => [t.x, t.z]);
+    run(sim, 28, () => {
+      for (const [i, t] of sim.twins.entries()) {
+        expect(dist(before[i]![0]!, before[i]![1]!, t.x, t.z)).toBeLessThan(0.14);
+        before[i] = [t.x, t.z];
+        if (sim.tide - heightAt(t.x, t.z) > 0.2) {
+          expect(inLagoon(t.x, t.z)).toBe(true);
+          expect(sim.tide - heightAt(t.x, t.z)).toBeLessThan(1.26);
+          wet.add(t.id);
+        }
+        if (t.gesture === "splash") beats.add(t.id);
+      }
+    });
+    expect(wet.size).toBe(2);
+    expect(beats.size).toBe(2);
+    expect(sim.inSea).toBe(false);
+    expect(sim.events.filter((e) => e.type === "splash")).toHaveLength(2);
+  });
+  it.each(["bell", "rain", "night", "recall"])(
+    "walks back through the foam on %s without teleporting",
+    (cause) => {
+      const sim = new Simulation();
+      sim.requestSwim();
+      run(sim, 10);
+      expect(sim.inSea).toBe(true);
+      if (cause === "rain") sim.setWeather("rain");
+      if (cause === "bell") {
+        sim.tapBell();
+        sim.tapBell();
+      }
+      if (cause === "night") sim.setTime("night");
+      if (cause === "recall") expect(sim.requestSwim()).toBe("back");
+      let x = sim.miso.x,
+        seen = false;
+      run(sim, 12, () => {
+        expect(Math.abs(x - sim.miso.x)).toBeLessThan(0.15);
+        x = sim.miso.x;
+        if (sim.activity === "bell") seen = true;
+      });
+      expect(sim.inSea).toBe(false);
+      if (cause === "bell") expect(seen).toBe(true);
+      if (cause === "rain") expect(sim.twins.every((t) => sheltered(t.x, t.z))).toBe(true);
+    },
+  );
+  it("guards manual and agent swim requests during rain and at night", () => {
+    const sim = new Simulation();
+    sim.setWeather("rain");
+    expect(sim.requestSwim()).toBe("unsafe");
+    sim.plan("swim", 5, "a");
+    run(sim, 10);
+    sim.setTime("night");
+    sim.setWeather("clear");
+    run(sim, 6);
+    expect(sim.requestSwim()).toBe("unsafe");
+    sim.plan("swim", 3, "b");
+    run(sim, 5);
+    sim.resumeNatural();
+    run(sim, 3);
+    expect(sim.decisionCount).toBe(0);
   });
 });

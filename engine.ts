@@ -1,272 +1,602 @@
-import * as T from "three";
-import { coast } from "./coast";
-import { sky } from "./sky";
-import { actors, wildlife } from "./actors";
-import type { Simulation } from "./sim";
-import { heightAt } from "./world";
+/** The Three.js renderer for Bellwake Island. It draws the simulation; it never decides anything. */
+import * as THREE from "three";
 
-const { PI, cos, sin, max, min } = Math;
-const { damp, clamp } = T.MathUtils;
-export function renderIsland(
-  canvas: HTMLCanvasElement,
-  sim: Simulation,
-  action: (name: string) => void,
-) {
-  const gl = canvas.getContext("webgl2", {
-    alpha: false,
-    antialias: true,
-    powerPreference: "high-performance",
-  });
-  if (!gl) return null;
-  const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: true, alpha: false });
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFShadowMap;
-  const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(32, 1, 0.046, 260);
-  const beach = coast(scene),
-    air = sky(scene, beach),
-    players = actors(scene, sim),
-    critters = wildlife(scene);
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let w = 0,
-    h = 0,
-    ratio = Math.min(window.devicePixelRatio, 1.64),
-    frames = 0,
-    budget = 0;
-  let viewHour = sim.hour,
-    pendulum = -100,
-    tilt = 0.128,
-    az = 0,
-    zoom = 1,
-    far = false,
-    userMoved = false,
-    first = true;
-  let yaw = 0,
-    pitch = 0.128,
-    distance = 5.4,
-    front = 0,
-    focus = new T.Vector3(),
-    target = new T.Vector3();
-  const touch = new Map<number, { x: number; z: number }>();
-  let pinch = 0,
-    tapX = 0,
-    tapY = 0,
-    slip = false;
-  const ray = new T.Raycaster();
-  const coarse = matchMedia("(pointer:coarse)").matches;
-  const listener = new AbortController(),
-    signal = listener.signal;
-  function reset() {
-    far = false;
-    zoom = 1;
-    tilt = 0.128;
-    az = 0;
-    userMoved = false;
-  }
-  function overview() {
-    if (far) reset();
-    else {
-      reset();
-      far = true;
+import { angleDiff, clamp, damp, smoothstep } from "./mathx";
+import type { Simulation } from "./sim";
+import { waterTrails } from "./spray";
+import { inLagoon, seaSurface, TENT_FRONT, heightAt, sheltered } from "./world";
+
+import type { Ambience } from "./audio";
+import { CameraRig } from "./camera";
+import { createCamp, type Camp } from "./camp";
+import { createCritters, type Critters } from "./actors";
+import { buildFlora, createContactShadows, createGrass, type FloraBuilders } from "./flora";
+import { Builder, blob, mat4 } from "./geo";
+import { createMaterials, tideUniform, wind, type Materials } from "./materials";
+import { PandaRig } from "./cub";
+import { Sky, createFarIslets, makePalette, paletteAt } from "./sky";
+import { createSea, createTerrain, type Sea } from "./coast";
+import { Rain } from "./weatherfx";
+
+export type Quality = "auto" | "high" | "low";
+
+export interface EngineOptions {
+  container: HTMLElement;
+  sim: Simulation;
+  ambience: Ambience;
+  quality: Quality;
+  reducedMotion: boolean;
+}
+
+const ORANGE_R = 0.085;
+
+export class Engine {
+  readonly rig = new CameraRig();
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private wakes = waterTrails(this.scene);
+  private nextSplash = 0;
+  private sim: Simulation;
+  private ambience: Ambience;
+  private container: HTMLElement;
+  private canvas: HTMLCanvasElement;
+  private mats: Materials;
+  private sky = new Sky();
+  private sea: Sea;
+  private camp: Camp;
+  private critters: Critters;
+  private rain: Rain;
+  private pandas: { nori: PandaRig; miso: PandaRig };
+  private orange: THREE.Mesh;
+  private blobs: THREE.Mesh[] = [];
+  private sun = new THREE.DirectionalLight("#ffffff", 2.5);
+  private hemi = new THREE.HemisphereLight("#ffffff", "#ffffff", 1);
+  private fog = new THREE.FogExp2("#cfeaf0", 0.007);
+  private pal = makePalette();
+  private time = 0;
+  private visHour: number;
+  private tide: number;
+  private calm: boolean;
+  private quality: Quality;
+  private pixelRatio = 1;
+  private maxRatio = 1;
+  private frameAvg = 16;
+  private frames = 0;
+  private goodWindows = 0;
+  private shadowTier = 2;
+  private shadowHalf = 0;
+  private ready = false;
+  private disposables: { dispose(): void }[] = [];
+  private cleanup: (() => void)[] = [];
+  private airStart = new THREE.Vector3();
+  private wasAir = false;
+  private orangeTarget = new THREE.Vector3();
+  private mid = new THREE.Vector3();
+  private lightDir = new THREE.Vector3(0, 1, 0);
+  private windDir = wind.uWindDir.value;
+  private ray = new THREE.Raycaster();
+  private sphere = new THREE.Sphere();
+  private hit = new THREE.Vector3();
+
+  static supported(): boolean {
+    try {
+      const c = document.createElement("canvas");
+      return !!c.getContext("webgl2");
+    } catch {
+      return false;
     }
   }
-  function span() {
-    const [a, b] = [...touch.values()];
-    return Math.hypot(a.x - b.x, a.z - b.z);
-  }
-  canvas.addEventListener(
-    "pointerdown",
-    (e) => {
-      if (e.button !== 0) return;
-      canvas.setPointerCapture(e.pointerId);
-      touch.set(e.pointerId, { x: e.clientX, z: e.clientY });
-      tapX = e.clientX;
-      tapY = e.clientY;
-      slip = touch.size > 1;
-      if (touch.size === 2) pinch = span();
-    },
-    { signal },
-  );
-  canvas.addEventListener(
-    "pointermove",
-    (e) => {
-      const from = touch.get(e.pointerId);
-      if (!from) return;
-      if (Math.hypot(tapX - e.clientX, tapY - e.clientY) > 5) slip = true;
-      touch.set(e.pointerId, { x: e.clientX, z: e.clientY });
-      if (!slip) return;
-      if (touch.size === 2) {
-        const d = span();
-        if (pinch > 1 && d > 1) zoom = clamp((zoom * pinch) / d, 0.62, 3.65);
-        pinch = d;
-      } else {
-        az -= (e.clientX - from.x) * 0.006;
-        tilt = clamp(tilt + (e.clientY - from.z) * 0.005, 0.062, 1.28);
-        userMoved = true;
-      }
-    },
-    { signal },
-  );
-  function hit(x: number, y: number) {
-    ray.setFromCamera(new T.Vector2((x / w) * 2 - 1, 1 - (y / h) * 2), camera);
-    const list = [beach.bell, ...players.models.map((p) => p.group)];
-    const inter = ray
-      .intersectObjects(list, true)
-      .find(
-        (q) =>
-          !(q.object as T.Mesh).material || !((q.object as T.Mesh).material as T.Material).transparent,
-      );
-    if (inter) {
-      let node: T.Object3D | null = inter.object;
-      while (node) {
-        const ix = list.indexOf(node as T.Group);
-        if (ix !== -1) {
-          action(["bell", "nori", "miso"][ix]);
-          return;
-        }
-        node = node.parent;
-      }
+
+  constructor(opts: EngineOptions) {
+    this.sim = opts.sim;
+    this.ambience = opts.ambience;
+    this.container = opts.container;
+    this.calm = opts.reducedMotion;
+    this.quality = opts.quality;
+    this.visHour = this.sim.hour;
+    this.tide = this.sim.tide;
+
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !coarse,
+      powerPreference: "high-performance",
+    });
+    this.canvas = this.renderer.domElement;
+    this.maxRatio = Math.min(
+      window.devicePixelRatio || 1,
+      opts.quality === "low" ? 1 : coarse ? 1.6 : 2,
+    );
+    this.pixelRatio = opts.quality === "high" ? this.maxRatio : Math.min(this.maxRatio, 1.5);
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 0.86;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.canvas.className = "island-canvas";
+    this.canvas.tabIndex = 0;
+    this.canvas.setAttribute("role", "img");
+    this.canvas.setAttribute(
+      "aria-label",
+      "Bellwake Island: two panda cub brothers, Nori and Miso, at their beach camp. Drag to look around, scroll or pinch to zoom, tap a brother to say hello, tap the hanging bell twice to call them together.",
+    );
+    opts.container.appendChild(this.canvas);
+
+    this.scene.fog = this.fog;
+    this.mats = createMaterials();
+    this.disposables.push(this.mats, this.sky);
+
+    // lights
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.035;
+    this.sun.shadow.camera.near = 1;
+    this.sun.shadow.camera.far = 160;
+    this.scene.add(this.sun, this.sun.target, this.hemi);
+
+    // world
+    const terrain = createTerrain(this.mats.terrain);
+    this.scene.add(terrain);
+    this.disposables.push(terrain.geometry);
+
+    const builders: FloraBuilders = { solid: new Builder(1), windy: new Builder(2), shades: [] };
+    buildFlora(builders);
+    this.camp = createCamp(builders, this.mats);
+    this.scene.add(this.camp.group);
+    this.disposables.push(this.camp);
+
+    const solidGeo = builders.solid.build();
+    const solid = new THREE.Mesh(solidGeo, this.mats.matte);
+    solid.castShadow = true;
+    solid.receiveShadow = true;
+    const windyGeo = builders.windy.build();
+    const windy = new THREE.Mesh(windyGeo, this.mats.windy);
+    windy.castShadow = true;
+    windy.receiveShadow = true;
+    windy.customDepthMaterial = this.mats.windyDepth;
+    windy.frustumCulled = false;
+    this.scene.add(solid, windy);
+    this.disposables.push(solidGeo, windyGeo);
+
+    const grass = createGrass(this.mats.windy);
+    this.scene.add(grass);
+    this.disposables.push(grass.geometry, grass);
+
+    const shades = createContactShadows(builders.shades);
+    this.scene.add(shades.mesh);
+    this.disposables.push(shades, shades.mesh);
+    for (let i = 0; i < 2; i++) {
+      const m = new THREE.Mesh(shades.mesh.geometry, shades.mesh.material);
+      m.renderOrder = 1;
+      this.blobs.push(m);
+      this.scene.add(m);
     }
-    const pos = beach.bell.localToWorld(new T.Vector3(0, -0.28, 0)).project(camera);
-    if (Math.hypot((pos.x + 1) * w * 0.5 - x, (1 - pos.y) * h * 0.5 - y) < (coarse ? 38 : 23))
-      action("bell");
+
+    const far = createFarIslets(this.mats.matte);
+    this.scene.add(far);
+    this.disposables.push(far.geometry);
+
+    this.sea = createSea();
+    this.scene.add(this.sea.mesh);
+    this.disposables.push(this.sea);
+    this.scene.add(this.sky.group);
+
+    this.critters = createCritters(this.mats);
+    this.scene.add(this.critters.group);
+    this.disposables.push(this.critters);
+
+    this.rain = new Rain(opts.reducedMotion || coarse ? 600 : 1300);
+    this.scene.add(this.rain.group);
+    this.disposables.push(this.rain);
+
+    this.pandas = { nori: new PandaRig("nori", this.mats), miso: new PandaRig("miso", this.mats) };
+    this.scene.add(this.pandas.nori.root, this.pandas.miso.root);
+    this.disposables.push(this.pandas.nori, this.pandas.miso);
+
+    const ob = new Builder(12);
+    ob.add(
+      blob([ORANGE_R, ORANGE_R * 0.9, ORANGE_R], 1, (v) => {
+        if (v.x > 0.05 && v.y < 0) v.x -= 0.012; // the side that has gone a little soft
+      }),
+      { color: (p) => new THREE.Color(p.y > 0.03 ? "#ffa33a" : "#f58a22"), jitter: 0.05 },
+    );
+    ob.add(blob([0.018, 0.012, 0.018], 0), { m: mat4(0, ORANGE_R * 0.88, 0), color: "#5f8f3a" });
+    const orangeGeo = ob.build();
+    this.orange = new THREE.Mesh(orangeGeo, this.mats.matte);
+    this.orange.castShadow = true;
+    this.scene.add(this.orange);
+    this.disposables.push(orangeGeo);
+
+    this.bindInput();
+    this.resize();
+    const ro = new ResizeObserver(() => this.resize());
+    ro.observe(opts.container);
+    this.cleanup.push(() => ro.disconnect());
+    const lost = (e: Event) => e.preventDefault();
+    this.canvas.addEventListener("webglcontextlost", lost);
+    this.cleanup.push(() => this.canvas.removeEventListener("webglcontextlost", lost));
   }
-  canvas.addEventListener(
-    "pointerup",
-    (e) => {
-      touch.delete(e.pointerId);
-      if (!slip) hit(e.clientX, e.clientY);
-    },
-    { signal },
-  );
-  canvas.addEventListener(
-    "pointercancel",
-    (e) => {
-      touch.delete(e.pointerId);
-      slip = true;
-    },
-    { signal },
-  );
-  canvas.addEventListener(
-    "wheel",
-    (e) => {
-      e.preventDefault();
-      if (far && e.deltaY < 0) {
-        reset();
+
+  setReducedMotion(on: boolean): void {
+    this.calm = on;
+  }
+
+  resize(): void {
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    this.renderer.setSize(w, h, false);
+    this.rig.resize(w, h);
+    if (this.ready) this.renderer.render(this.scene, this.rig.camera);
+  }
+
+  // --- input ------------------------------------------------------------
+  private bindInput(): void {
+    const el = this.canvas;
+    const pointers = new Map<number, { x: number; y: number }>();
+    let moved = 0;
+    let pinch = 0;
+    let downAt = 0;
+    const down = (e: PointerEvent) => {
+      el.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        moved = 0;
+        downAt = performance.now();
+      }
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinch = Math.hypot(a!.x - b!.x, a!.y - b!.y);
+        moved = 99;
+      }
+    };
+    const move = (e: PointerEvent) => {
+      const p = pointers.get(e.pointerId);
+      if (!p) {
+        if (e.pointerType === "mouse")
+          el.style.cursor = this.pick(e.clientX, e.clientY) ? "pointer" : "grab";
         return;
       }
-      zoom = clamp(zoom * Math.exp(e.deltaY * 0.0011), 0.62, 4.75);
-    },
-    { passive: false, signal },
-  );
-  canvas.addEventListener("dblclick", (e) => e.preventDefault(), { signal });
-  function draw(dt: number) {
-    const s = sim.elapsed,
-      weather = sim.weather;
-    if (dt > 0 && dt < 0.4 && !document.hidden && s > 1) {
-      budget += dt;
-      frames++;
-      if (budget >= 3.2) {
-        if (frames / budget < 24 && ratio > 0.85) {
-          ratio = max(0.85, ratio * 0.81);
-          w = 0;
+      const dx = e.clientX - p.x;
+      const dy = e.clientY - p.y;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      if (pointers.size === 1) {
+        moved += Math.abs(dx) + Math.abs(dy);
+        if (moved > 6) {
+          this.rig.orbit(dx, dy);
+          el.style.cursor = "grabbing";
         }
-        frames = budget = 0;
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const d = Math.hypot(a!.x - b!.x, a!.y - b!.y);
+        if (pinch > 0 && d > 0) this.rig.zoomBy(pinch / d);
+        pinch = d;
       }
-    }
-    if (w !== canvas.clientWidth || h !== canvas.clientHeight) {
-      w = max(canvas.clientWidth, 1);
-      h = max(canvas.clientHeight, 1);
-      renderer.setPixelRatio(Math.min(ratio, Math.sqrt(3100000 / (w * h))));
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.fov = clamp(32 + max(0, 1.16 - w / h) * 28, 32, 54);
-      camera.updateProjectionMatrix();
-    }
-    const smooth = (v: number, n: number, r: number) => (first ? n : damp(v, n, reduce ? r * 2 : r, dt));
-    const a = sim.nori,
-      b = sim.miso;
-    const middleX = (a.x + b.x) / 2,
-      middleZ = (a.z + b.z) / 2,
-      space = Math.hypot(b.x - a.x, b.z - a.z);
-    const tent =
-      middleZ < -0.62 && middleX < -1.76 && (sim.activity === "rain" || sim.activity === "sleep");
-    const atHome = tent || sim.activity === "fire";
-    const resting = sim.twins.every((x) => x.posture !== "stand");
-    const y = (heightAt(a.x, a.z) + heightAt(b.x, b.z)) / 2;
-    const focusY = y + (resting ? 0.61 : 0.72);
-    if (far) target.set(-3.38, 0.55, 2.32);
-    else target.set(middleX, focusY, middleZ);
-    focus.lerp(target, first ? 1 : 1 - Math.exp(-dt * (reduce ? 14 : 5.5)));
-    front = smooth(
-      front,
-      tent
-        ? 0.42
-        : sim.activity === "fire"
-          ? 0.14
-          : sim.activity === "arches" && middleZ < -3
-            ? -0.51
-            : 0,
-      3.4,
-    );
-    const desiredYaw = az + (userMoved ? 0 : front);
-    yaw = smooth(yaw, desiredYaw, 8);
-    pitch = smooth(pitch, far ? 1.18 : !userMoved && atHome ? (tent ? 0.105 : 0.314) : tilt, 7);
-    const fov = Math.tan((camera.fov * PI) / 360),
-      wide = camera.aspect;
-    const groupSize = max((space + 0.99) / (2 * fov * wide * 0.84), (atHome ? 1.35 : 1.635) / fov);
-    let to = far ? max(12.94 / fov, 11.92 / (fov * wide)) : zoom * groupSize;
-    if (userMoved && !far) to = Math.min(32, to);
-    distance = smooth(distance, to, 6);
-    const x = focus.x + distance * sin(yaw) * cos(pitch),
-      z = focus.z + distance * cos(yaw) * cos(pitch);
-    camera.position.set(x, max(heightAt(x, z) + 0.39, focus.y + distance * sin(pitch), 0.37), z);
-    camera.lookAt(focus);
-    camera.updateMatrixWorld();
-    const hourDelta = ((sim.hour - viewHour + 36) % 24) - 12;
-    viewHour = (viewHour + smooth(0, hourDelta, 2.4) + 24) % 24;
-    const gust = reduce ? 0.05 : 0.38 + weather.wind * 2.23;
-    beach.update(s, gust, weather.rain);
-    beach.uniforms.tide.value =
-      -0.02 + 0.27 * Math.cos(((viewHour - 8) * PI) / 6) + 0.007 * sin(s * 0.78);
-    const aBell = s - pendulum;
-    if (aBell < 2.1) beach.bell.rotation.z = 0.7 * sin(aBell * 13) * Math.exp(-aBell * 1.74);
-    air.update(s, viewHour, weather.rain, gust, weather.cloud);
-    // Keep haze local to the landscape as the camera rises into the map view.
-    const fog = scene.fog as T.FogExp2;
-    fog.density *= Math.min(1, 6.4 / distance);
-    players.update(dt, s, camera, first);
-    critters(s);
-    renderer.render(scene, camera);
-    first = false;
-  }
-  const dispose = () => {
-    listener.abort();
-    const resources = new Set<{ dispose: () => void }>();
-    scene.traverse((o) => {
-      if (o instanceof T.Mesh || o instanceof T.Line || o instanceof T.Points || o instanceof T.Sprite) {
-        resources.add(o.geometry);
-        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-          resources.add(m);
-          if (m.map) resources.add(m.map);
-        }
-        if (o instanceof T.InstancedMesh) resources.add(o);
+    };
+    const up = (e: PointerEvent) => {
+      const had = pointers.delete(e.pointerId);
+      if (had && pointers.size === 0 && moved <= 6 && performance.now() - downAt < 600) {
+        const what = this.pick(e.clientX, e.clientY);
+        if (what === "bell") this.sim.tapBell();
+        else if (what) this.sim.poke(what);
       }
+      if (pointers.size < 2) pinch = 0;
+      el.style.cursor = "grab";
+    };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      this.rig.zoomBy(Math.exp(clamp(e.deltaY, -120, 120) * 0.0016));
+    };
+    const key = (e: KeyboardEvent) => {
+      const step = 28;
+      if (e.key === "ArrowLeft") this.rig.orbit(step, 0);
+      else if (e.key === "ArrowRight") this.rig.orbit(-step, 0);
+      else if (e.key === "ArrowUp") this.rig.orbit(0, step);
+      else if (e.key === "ArrowDown") this.rig.orbit(0, -step);
+      else if (e.key === "+" || e.key === "=") this.rig.zoomBy(0.88);
+      else if (e.key === "-" || e.key === "_") this.rig.zoomBy(1.14);
+      else return;
+      e.preventDefault();
+    };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("wheel", wheel, { passive: false });
+    el.addEventListener("keydown", key);
+    el.style.cursor = "grab";
+    this.cleanup.push(() => {
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      el.removeEventListener("wheel", wheel);
+      el.removeEventListener("keydown", key);
     });
-    for (const item of resources) item.dispose();
-    beach.light.shadow.dispose();
-    renderer.dispose();
-  };
-  return {
-    draw,
-    reset,
-    overview,
-    dispose,
-    ring: () => {
-      pendulum = sim.elapsed;
-    },
-    get isFar() {
-      return far;
-    },
-  };
+  }
+
+  private pick(clientX: number, clientY: number): "nori" | "miso" | "bell" | null {
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - r.left) / r.width) * 2 - 1,
+      -((clientY - r.top) / r.height) * 2 + 1,
+    );
+    this.ray.setFromCamera(ndc, this.rig.camera);
+    let best: "nori" | "miso" | "bell" | null = null;
+    let bestD = Infinity;
+    const test = (name: "nori" | "miso" | "bell", centre: THREE.Vector3, radius: number) => {
+      this.sphere.set(centre, radius);
+      const p = this.ray.ray.intersectSphere(this.sphere, this.hit);
+      if (!p) return;
+      const d = p.distanceTo(this.rig.camera.position);
+      if (d < bestD) {
+        bestD = d;
+        best = name;
+      }
+    };
+    const far = clamp(this.rig.distance / 9, 1, 2.2);
+    test("nori", this.pandas.nori.centreWorld, 0.5 * far);
+    test("miso", this.pandas.miso.centreWorld, 0.5 * far);
+    test("bell", this.camp.bellWorld, 0.42 * far);
+    return best;
+  }
+
+  // --- frame ------------------------------------------------------------
+  frame(dt: number): void {
+    const sim = this.sim;
+    this.time += dt;
+    const time = this.time;
+    const w = sim.weather;
+
+    // smooth the visible hour so choosing a time glides rather than snaps
+    const hourGap =
+      angleDiff((this.visHour / 24) * Math.PI * 2, (sim.hour / 24) * Math.PI * 2) *
+      (24 / (Math.PI * 2));
+    this.visHour = (this.visHour + hourGap * (1 - Math.exp(-(this.calm ? 6 : 1.5) * dt)) + 24) % 24;
+    const pal = paletteAt(this.visHour, w.cloud, w.rain, this.pal);
+
+    this.sky.update(
+      dt,
+      this.visHour,
+      pal,
+      w.cloud,
+      this.calm ? w.wind * 0.3 : w.wind,
+      this.rig.camera,
+    );
+    const sunY = this.sky.sunDir.y;
+    const night = 1 - smoothstep(-0.14, 0.1, sunY);
+    const useSun = sunY > -0.03;
+    this.lightDir.copy(useSun ? this.sky.sunDir : this.sky.moonDir);
+    const edge = useSun
+      ? smoothstep(-0.03, 0.1, sunY)
+      : smoothstep(0.03, 0.2, -sunY) * smoothstep(-0.05, 0.12, this.sky.moonDir.y) * 0.9 + 0.1;
+    if (this.lightDir.y < 0.16) {
+      this.lightDir.y = 0.16;
+      this.lightDir.normalize();
+    }
+    const lightI = pal.lightI * edge;
+    this.sun.color.copy(pal.light);
+    this.sun.intensity = lightI;
+    this.hemi.color.copy(pal.hemiSky);
+    this.hemi.groundColor.copy(pal.hemiGround);
+    this.hemi.intensity = pal.hemiI;
+    this.fog.color.copy(pal.fog);
+    this.fog.density = pal.fogDensity;
+    this.renderer.setClearColor(pal.fog);
+
+    wind.uTime.value = time;
+    wind.uWind.value = this.calm ? w.wind * 0.35 : w.wind;
+    this.tide = damp(this.tide, sim.tide, 0.6, dt);
+    tideUniform.value = this.tide;
+    this.sea.mesh.position.y = this.tide;
+
+    const su = this.sea.uniforms;
+    su["uTime"]!.value = this.calm ? time * 0.4 : time;
+    su["uWind"]!.value = w.wind;
+    su["uRain"]!.value = w.rain;
+    (su["uSunDir"]!.value as THREE.Vector3).copy(this.lightDir);
+    (su["uSunColor"]!.value as THREE.Color).copy(pal.light).multiplyScalar(lightI / Math.PI);
+    (su["uAmbient"]!.value as THREE.Color).copy(pal.hemiSky).multiplyScalar(pal.hemiI / Math.PI);
+    (su["uSkyColor"]!.value as THREE.Color).copy(pal.horizon).lerp(pal.top, 0.3);
+    (su["uFogColor"]!.value as THREE.Color).copy(pal.fog);
+    su["uFogDensity"]!.value = pal.fogDensity;
+    su["uSparkle"]!.value = (useSun ? 1 : 0.35) * edge * (1 - smoothstep(0.4, 1, w.cloud) * 0.85);
+
+    const waveTime = this.calm ? time * 0.4 : time;
+    this.wakes.waves(waveTime, w.wind);
+    // the brothers
+    const { nori, miso } = this.pandas;
+    const camPos = this.rig.camera.position;
+    for (const [rig, twin, other] of [
+      [nori, sim.nori, miso],
+      [miso, sim.miso, nori],
+    ] as const) {
+      const surface = seaSurface(twin.x, twin.z, waveTime, this.tide, w.wind);
+      const swim =
+        sim.activity === "swim" && inLagoon(twin.x, twin.z)
+          ? smoothstep(0.095, 0.39, surface - heightAt(twin.x, twin.z))
+          : 0;
+      const i = twin.id === "nori" ? 0 : 1;
+      const phase = time * (i === 0 ? 6.88 : 7.57) + i * 1.43;
+      rig.update(dt, time, twin, {
+        swim,
+        surface,
+        phase,
+        speaking: sim.speaking === twin.id,
+        ground: heightAt(twin.x, twin.z) + (sheltered(twin.x, twin.z) ? 0.045 : 0),
+        brotherHead: other.headWorld,
+        camera: camPos,
+        orange: this.orange.position,
+        calm: this.calm,
+      });
+      this.wakes.burst(twin, i, swim, phase, [rig.pawLWorld, rig.pawRWorld], time, this.tide);
+    }
+    this.wakes.draw(time, this.tide);
+    if (sim.inSea && time >= this.nextSplash) {
+      this.ambience.splash(0.09);
+      this.nextSplash = time + 0.36;
+    }
+    this.updateOrange(dt);
+    [nori, miso].forEach((rig, i) => {
+      const b = this.blobs[i]!;
+      const t = i === 0 ? sim.nori : sim.miso;
+      const s = t.posture === "stand" ? 0.3 : 0.44;
+      b.position.set(
+        rig.centreWorld.x,
+        heightAt(t.x, t.z) + (sheltered(t.x, t.z) ? 0.075 : 0.03),
+        rig.centreWorld.z,
+      );
+      b.scale.set(s, 1, s);
+    });
+
+    for (const ev of sim.events.splice(0)) {
+      if (ev.type === "splash") this.ambience.splash();
+      if (ev.type === "bell") {
+        this.camp.ring(ev.count === 2 ? 1.3 : 1);
+        this.ambience.bell(ev.count === 2);
+      } else if (ev.type === "catch") {
+        this.ambience.pat();
+      }
+    }
+    this.camp.update(dt, time, night, w.rain, wind.uWind.value, this.windDir);
+    this.critters.update(dt, time, night, this.tide, sim.twins, this.calm);
+
+    this.mid.set(
+      (sim.nori.x + sim.miso.x) / 2,
+      (heightAt(sim.nori.x, sim.nori.z) + heightAt(sim.miso.x, sim.miso.z)) / 2,
+      (sim.nori.z + sim.miso.z) / 2,
+    );
+    // separation as seen across the screen
+    const camRightX = Math.cos(
+      Math.atan2(camPos.x - this.rig.target.x, camPos.z - this.rig.target.z),
+    );
+    const camRightZ = -Math.sin(
+      Math.atan2(camPos.x - this.rig.target.x, camPos.z - this.rig.target.z),
+    );
+    const lateral = Math.abs(
+      (sim.nori.x - sim.miso.x) * camRightX + (sim.nori.z - sim.miso.z) * camRightZ,
+    );
+    const depth = Math.hypot(sim.nori.x - sim.miso.x, sim.nori.z - sim.miso.z);
+    const inTent = sheltered(sim.nori.x, sim.nori.z) && sheltered(sim.miso.x, sim.miso.z);
+    const swimming = sim.activity === "swim" ? smoothstep(3, 6.55, this.mid.x) : 0;
+    this.rig.swimming = swimming;
+    if (swimming > 0) this.mid.y = Math.max(this.mid.y, this.tide);
+    this.rig.hintAz =
+      swimming > 0
+        ? -0.11 + 1.55 * swimming
+        : inTent
+          ? Math.atan2(TENT_FRONT[0], TENT_FRONT[1]) - 0.12
+          : null;
+    this.rig.update(dt, this.mid, lateral * 0.85 + depth * 0.25, this.calm, time);
+    this.rain.update(dt, w.rain, w.wind, this.windDir, this.rig.camera, this.rig.target, this.tide);
+
+    // shadows follow what the camera looks at
+    const half = clamp(this.rig.distance * 1.6 + 16, 24, 70);
+    if (Math.abs(half - this.shadowHalf) > this.shadowHalf * 0.12) {
+      this.shadowHalf = half;
+      const sc = this.sun.shadow.camera;
+      sc.left = -half;
+      sc.right = half;
+      sc.top = half;
+      sc.bottom = -half;
+      sc.updateProjectionMatrix();
+    }
+    this.sun.target.position.copy(this.rig.target);
+    this.sun.position.copy(this.rig.target).addScaledVector(this.lightDir, 70);
+
+    this.ambience.setLevels(w.wind, w.rain, night);
+    this.renderer.render(this.scene, this.rig.camera);
+    if (!this.ready) {
+      this.ready = true;
+      this.container.setAttribute("data-scene-ready", "true");
+    }
+    this.adapt(dt);
+  }
+
+  private updateOrange(dt: number): void {
+    const o = this.sim.orange;
+    const target = this.orangeTarget;
+    const pawsOf = (id: "nori" | "miso") => {
+      const rig = this.pandas[id];
+      return target.copy(rig.pawLWorld).add(rig.pawRWorld).multiplyScalar(0.5);
+    };
+    if (o.mode === "held") {
+      pawsOf(o.holder);
+      const k = this.wasAir ? 1 : 1 - Math.exp(-26 * dt);
+      this.orange.position.lerp(target, k);
+      this.wasAir = false;
+    } else if (o.mode === "rest") {
+      target.set(
+        o.x,
+        heightAt(o.x, o.z) + ORANGE_R * 0.85 + (Math.hypot(o.x - 1.7, o.z + 1.1) < 0.2 ? 0.1 : 0),
+        o.z,
+      );
+      this.orange.position.lerp(target, 1 - Math.exp(-(this.wasAir ? 60 : 12) * dt));
+      this.wasAir = false;
+    } else {
+      if (!this.wasAir) {
+        this.airStart.copy(this.orange.position);
+        this.wasAir = true;
+      }
+      if (o.fumble) target.set(o.x, heightAt(o.x, o.z) + ORANGE_R * 0.85, o.z);
+      else pawsOf(o.to);
+      const t = clamp(o.t);
+      this.orange.position.lerpVectors(this.airStart, target, t);
+      this.orange.position.y += Math.sin(Math.PI * t) * o.peak;
+      this.orange.rotation.x += dt * 5;
+      this.orange.rotation.z += dt * 3;
+    }
+  }
+
+  /** Adaptive resolution and shadows: back off when frames run long, recover when there is headroom. */
+  private adapt(dt: number): void {
+    if (this.quality !== "auto") return;
+    this.frameAvg = this.frameAvg * 0.95 + dt * 1000 * 0.05;
+    if (++this.frames < 90) return;
+    this.frames = 0;
+    if (this.frameAvg > 30) {
+      this.goodWindows = 0;
+      if (this.pixelRatio > 0.75) {
+        this.pixelRatio = Math.max(0.75, this.pixelRatio - 0.2);
+        this.renderer.setPixelRatio(this.pixelRatio);
+        this.resize();
+      } else if (this.shadowTier > 0) {
+        this.shadowTier--;
+        if (this.shadowTier === 1) {
+          this.sun.shadow.mapSize.set(1024, 1024);
+          this.sun.shadow.map?.dispose();
+          this.sun.shadow.map = null;
+        } else {
+          this.sun.castShadow = false;
+        }
+      }
+    } else if (this.frameAvg < 15 && this.pixelRatio < this.maxRatio) {
+      if (++this.goodWindows >= 3) {
+        this.goodWindows = 0;
+        this.pixelRatio = Math.min(this.maxRatio, this.pixelRatio + 0.15);
+        this.renderer.setPixelRatio(this.pixelRatio);
+        this.resize();
+      }
+    }
+  }
+
+  speaker(id: "nori" | "miso") {
+    const head = this.pandas[id].headWorld.clone();
+    head.y += 0.388;
+    head.project(this.rig.camera);
+    return {
+      x: ((head.x + 1) * this.container.clientWidth) / 2,
+      y: ((1 - head.y) * this.container.clientHeight) / 2,
+    };
+  }
+  dispose(): void {
+    this.wakes.dispose();
+    for (const c of this.cleanup) c();
+    for (const d of this.disposables) d.dispose();
+    this.sun.shadow.map?.dispose();
+    this.renderer.dispose();
+    this.canvas.remove();
+    this.container.removeAttribute("data-scene-ready");
+  }
 }

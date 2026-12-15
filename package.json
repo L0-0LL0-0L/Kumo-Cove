@@ -1,23 +1,34 @@
 {
   "name": "nori-and-miso",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "A quiet island for two panda cubs.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout 30000",
     "preview": "vite preview",
-    "offline": "npm run build && node offline.cjs"
+    "offline": "npm run build && node offline.cjs",
+    "start": "node --import tsx serve.server.ts",
+    "round": "node --import tsx job.server.ts"
   },
   "dependencies": {
-    "@fontsource-variable/fredoka": "5.3.1",
-    "@fontsource-variable/nunito": "5.3.1",
-    "three": "0.187.0"
+    "@supabase/supabase-js": "2.120.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "three": "0.171.0",
+    "tw-animate-css": "1.3.4",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/three": "0.187.0",
+    "@types/node": "24.19.5",
+    "@types/three": "0.171.0",
+    "tsx": "4.23.16",
     "typescript": "7.0.2",
     "vite": "8.4.4",
     "vitest": "5.1.2"

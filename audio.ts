@@ -1,47 +1,77 @@
-import type { Simulation } from "./sim";
-
-/** Noise through two filters makes the wash on sand and the patter of a shower. */
-export class CoveAudio {
-  private ctx?: AudioContext;
-  private volume?: GainNode;
-  private rain?: GainNode;
-  private tide?: GainNode;
-  private wind?: GainNode;
-  private chirpAt = 4;
+/** Optional generated ambience: sea, wind, rain and the cracked bell. Silent until the visitor turns it on. */
+export class Ambience {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private sea: GainNode | null = null;
+  private wind: GainNode | null = null;
+  private rain: GainNode | null = null;
   enabled = false;
-  private init() {
-    const ac = (this.ctx = new AudioContext());
-    this.volume = ac.createGain();
-    this.volume.gain.value = 0;
-    this.volume.connect(ac.destination);
-    const buf = ac.createBuffer(1, ac.sampleRate * 7, ac.sampleRate),
-      data = buf.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    const noise = (type: BiquadFilterType, freq: number, q: number) => {
-      const src = ac.createBufferSource(),
-        filter = ac.createBiquadFilter(),
-        level = ac.createGain();
-      src.buffer = buf;
+
+  private build(): void {
+    const Ctor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    const ctx = new Ctor();
+    this.ctx = ctx;
+    const master = ctx.createGain();
+    master.gain.value = 0;
+    master.connect(ctx.destination);
+    this.master = master;
+
+    const len = ctx.sampleRate * 3;
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.04 * white) / 1.04;
+      data[i] = white * 0.35 + last * 2.2;
+    }
+    const layer = (type: BiquadFilterType, freq: number, q: number): GainNode => {
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
       src.loop = true;
+      src.playbackRate.value = 0.8 + Math.random() * 0.4;
+      const filter = ctx.createBiquadFilter();
       filter.type = type;
       filter.frequency.value = freq;
       filter.Q.value = q;
-      level.gain.value = 0;
-      src.connect(filter).connect(level).connect(this.volume!);
-      src.start(0, Math.random() * 6);
-      return level;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(filter).connect(gain).connect(master);
+      src.start();
+      return gain;
     };
-    this.tide = noise("lowpass", 730, 0.2);
-    this.wind = noise("bandpass", 350, 0.42);
-    this.rain = noise("highpass", 3200, 0.1);
+    this.sea = layer("lowpass", 520, 0.4);
+    this.wind = layer("bandpass", 620, 0.7);
+    this.rain = layer("highpass", 3200, 0.3);
+    // slow swell on the sea
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.11;
+    const depth = ctx.createGain();
+    depth.gain.value = 0.09;
+    lfo.connect(depth).connect(this.sea.gain);
+    lfo.start();
   }
-  async toggle() {
-    if (!this.ctx) this.init();
-    const ctx = this.ctx!;
-    if (ctx.state === "suspended") await ctx.resume();
-    this.enabled = !this.enabled;
-    this.volume!.gain.setTargetAtTime(this.enabled ? 0.49 : 0, ctx.currentTime, 0.07);
+
+  async setEnabled(on: boolean): Promise<void> {
+    this.enabled = on;
+    if (on && !this.ctx) this.build();
+    if (!this.ctx || !this.master) return;
+    if (on) await this.ctx.resume();
+    this.master.gain.setTargetAtTime(on ? 0.55 : 0, this.ctx.currentTime, 0.25);
   }
+
+  setLevels(windLevel: number, rainLevel: number, night: number): void {
+    if (!this.ctx || !this.enabled) return;
+    const t = this.ctx.currentTime;
+    this.sea?.gain.setTargetAtTime(0.2 + windLevel * 0.08 - night * 0.04, t, 0.6);
+    this.wind?.gain.setTargetAtTime(0.02 + windLevel * 0.2, t, 0.8);
+    this.rain?.gain.setTargetAtTime(rainLevel * 0.2, t, 0.6);
+  }
+
+  /** A flat, stubborn, cracked brass note. */
   private tone(f: number, end: number, vol: number, duration: number, delay = 0) {
     if (!this.enabled || !this.ctx) return;
     const ctx = this.ctx,
@@ -54,40 +84,78 @@ export class CoveAudio {
     level.gain.setValueAtTime(0.00001, t);
     level.gain.exponentialRampToValueAtTime(vol, t + 0.009);
     level.gain.exponentialRampToValueAtTime(0.00001, t + duration);
-    osc.connect(level).connect(this.volume!);
+    osc.connect(level).connect(this.master!);
     osc.start(t);
     osc.stop(t + duration + 0.04);
   }
-  bell() {
-    this.tone(844, 840, 0.22, 2.7);
-    this.tone(862, 857, 0.07, 1.51);
-    this.tone(1894, 1892, 0.055, 1.07);
-    this.tone(2741, 2730, 0.028, 0.57);
-  }
-  catch() {
-    this.tone(362, 122, 0.075, 0.135);
-  }
-  update(sim: Simulation) {
+  splash(strength = 1) {
     if (!this.enabled || !this.ctx) return;
-    const t = this.ctx.currentTime,
-      w = sim.weather,
-      s = sim.elapsed;
-    this.tide!.gain.setTargetAtTime(
-      0.153 + 0.069 * Math.sin(s * 0.87) + 0.03 * Math.sin(s * 1.39),
-      t,
-      0.2,
-    );
-    this.rain!.gain.setTargetAtTime(0.068 * w.rain, t, 0.27);
-    this.wind!.gain.setTargetAtTime(0.063 * w.wind, t, 0.39);
-    if (s > this.chirpAt && w.rain < 0.2) {
-      this.chirpAt = s + 8 + Math.random() * 16;
-      if (sim.hour > 6 && sim.hour < 18.5) {
-        this.tone(1880, 2760, 0.041, 0.24);
-        this.tone(2260, 1680, 0.034, 0.33, 0.18);
-      } else for (let i = 0; i < 4; i++) this.tone(3390, 3510, 0.012, 0.072, i * 0.112);
+    const ctx = this.ctx;
+    const source = ctx.createBufferSource(),
+      filter = ctx.createBiquadFilter(),
+      gain = ctx.createGain();
+    source.buffer = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.55), ctx.sampleRate);
+    const data = source.buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const t = ctx.currentTime;
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(670, t);
+    filter.frequency.exponentialRampToValueAtTime(4500, t + 0.176);
+    filter.frequency.exponentialRampToValueAtTime(1350, t + 0.48);
+    gain.gain.setValueAtTime(0.00001, t);
+    gain.gain.exponentialRampToValueAtTime(0.37 * strength, t + 0.045);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.54);
+    source.connect(filter).connect(gain).connect(this.master!);
+    source.start(t);
+    for (let i = 0; i < 7; i++) {
+      const f = 330 + Math.random() * 730;
+      this.tone(f, f * 1.63, 0.045 * strength, 0.085, 0.027 + i * 0.049);
     }
   }
-  close() {
-    this.ctx?.close();
+  bell(second: boolean): void {
+    if (!this.ctx || !this.master || !this.enabled) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const base = second ? 508 : 523;
+    const partials: [number, number, number][] = [
+      [1, 0.34, 1.7],
+      [2.02, 0.2, 1.1],
+      [2.74, 0.16, 0.8],
+      [1.013, 0.16, 0.9],
+      [5.3, 0.07, 0.3],
+    ];
+    for (const [ratio, level, decay] of partials) {
+      const osc = ctx.createOscillator();
+      osc.type = ratio > 5 ? "square" : "sine";
+      osc.frequency.value = base * ratio;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(level * 0.5, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+      osc.connect(g).connect(this.master);
+      osc.start(t);
+      osc.stop(t + decay + 0.05);
+    }
+  }
+
+  /** A soft paw-on-peel pat when the orange is caught. */
+  pat(): void {
+    if (!this.ctx || !this.master || !this.enabled) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.frequency.setValueAtTime(240, t);
+    osc.frequency.exponentialRampToValueAtTime(110, t + 0.08);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.09, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+    osc.connect(g).connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.12);
+  }
+
+  dispose(): void {
+    void this.ctx?.close();
+    this.ctx = null;
   }
 }

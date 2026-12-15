@@ -1,7 +1,13 @@
 /** Written lore, the brothers' two voices, and the lines their memories are made from. */
 import type { Needs, TwinId } from "./types";
 
-export const CHAPTERS = [
+export interface Chapter {
+  motif: "boat" | "twins" | "bell" | "sail" | "orange" | "arches" | "tent";
+  title: string;
+  body: readonly string[];
+}
+
+const STORY = [
   {
     title: "Seven minutes",
     voice: "Nori",
@@ -39,14 +45,21 @@ export const CHAPTERS = [
   },
 ] as const;
 
+const motifs: Chapter["motif"][] = ["twins", "boat", "sail", "orange", "bell", "arches", "tent"];
+export const CHAPTERS = STORY.map((c, i) => ({
+  ...c,
+  motif: motifs[i]!,
+  body: c.body.split("\n\n"),
+}));
 export const TWIN_NAME: Record<TwinId, string> = { nori: "Nori", miso: "Miso" };
 
 export const TWIN_ABOUT: Record<TwinId, string> = {
-  nori: "Older by seven minutes. Teal neckerchief. Checks the cups, tests the knots, sleeps nearest the door.",
+  nori: "Older by seven minutes. Teal neckerchief. Counts the oranges, checks the knots, sleeps nearest the door.",
   miso: "Younger by seven minutes. Tangerine neckerchief. Follows crabs, tests puddles, turned the bell around.",
 };
 
 export type MemoryKind =
+  | "swim"
   | "toss"
   | "tag"
   | "comb"
@@ -105,6 +118,16 @@ export const MEMORY_LINES: Record<MemoryKind, Lines> = {
     miso: [
       "Nori always hands me the big shoot and pretends they are the same. They are not the same. I let him.",
       "Bamboo is better when you sit close enough to hear the other one chewing.",
+    ],
+  },
+  swim: {
+    nori: [
+      "We stayed in the little blue cove. Miso splashed me to see if I was waterproof. I splashed him back.",
+      "Eight strokes out together. Seven back. We let the last little wave carry us.",
+    ],
+    miso: [
+      "Nori swims like a very serious boat. All boats need a name so I called him Captain Seven.",
+      "We taught a wave to clap. I did one paw, Nori did the other.",
     ],
   },
   rain: {
@@ -203,8 +226,14 @@ export function feelingLine(id: TwinId, needs: Needs, activity: string): string 
   entries.sort((a, b) => a[1] - b[1]);
   const lowest = entries[0]!;
   const nori = id === "nori";
+  if (activity === "swim")
+    return id === "nori"
+      ? "Counting strokes and keeping an eye on Miso."
+      : "Trying to make a wave bigger than his ears.";
   if (activity === "sleep")
-    return nori ? "Asleep, one ear still listening." : "Asleep and dreaming of a very large orange.";
+    return nori
+      ? "Asleep, one ear still listening."
+      : "Asleep and dreaming of a very large orange.";
   if (lowest[1] > 0.62) {
     return nori
       ? "Everything is where it should be. I checked twice."

@@ -3,91 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#ffefcf" />
     <title>Nori &amp; Miso · Bellwake Island</title>
-    <meta
-      name="description"
-      content="Two panda brothers, one small island. Watch Nori and Miso build a home together on Bellwake beach."
-    />
-    <link rel="icon" type="image/svg+xml" href="./panda.svg" />
+    <link rel="icon" href="./panda.svg" />
   </head>
   <body>
-    <main aria-label="Bellwake Island">
-      <h1 class="sr">Nori and Miso</h1>
-      <canvas
-        aria-label="Nori and Miso on Bellwake beach. Drag to orbit, scroll or pinch to zoom. Tap a brother to say hello."
-      ></canvas>
-      <div id="fallback" hidden><p>Still view · Enable WebGL 2 for live 3D</p></div>
-      <div id="ui">
-        <div class="left row">
-          <button
-            class="badge"
-            id="time"
-            aria-label="Island time and weather"
-            aria-haspopup="dialog"
-            title="Island time and weather"
-          >
-            <span id="weatherIcon"></span><span id="hour">10:30</span><span class="day">Day 1</span>
-          </button>
-          <button
-            id="sound"
-            class="round"
-            aria-label="Sound"
-            aria-pressed="false"
-            title="Turn sound on"
-          ></button>
-        </div>
-        <div class="right row">
-          <button
-            class="round"
-            id="bell"
-            aria-label="Tap the bell twice to call the brothers"
-            title="Tap twice to call the brothers"
-          ></button>
-          <button class="badge" id="journal" aria-haspopup="dialog">Journal</button>
-        </div>
-        <div class="bottom">
-          <div class="activity" aria-live="polite" id="action"></div>
-          <div class="row twins">
-            <button class="badge" id="nori" aria-label="Meet Nori">Nori</button>
-            <button class="badge" id="miso" aria-label="Meet Miso">Miso</button>
-          </div>
-        </div>
-        <div class="row bottomleft">
-          <button id="help" class="round" aria-label="How to visit" title="How to visit"></button
-          ><button
-            id="hide"
-            class="round"
-            aria-label="Hide the controls"
-            title="Hide the controls"
-          ></button>
-        </div>
-        <div class="row bottomright">
-          <button
-            class="round"
-            id="map"
-            aria-label="See the whole island"
-            title="See the whole island"
-          ></button
-          ><button
-            class="round"
-            id="reset"
-            aria-label="Return to the twins"
-            title="Return to the twins"
-          ></button>
-        </div>
-      </div>
-      <button id="show" hidden class="round" aria-label="Show controls" title="Show controls"></button>
-      <p role="status" id="status" hidden></p>
-      <dialog aria-label="Island notebook">
-        <header>
-          <div id="heading"></div>
-          <button id="close" aria-label="Close"></button>
-        </header>
-        <div id="tabs"></div>
-        <div id="page"></div>
-      </dialog>
-    </main>
+    <div id="root"></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

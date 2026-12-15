@@ -2,6 +2,8 @@ export type TwinId = "nori" | "miso";
 export type Posture = "stand" | "sit" | "curl";
 export type Gesture =
   | "none"
+  | "paddle"
+  | "splash"
   | "wave"
   | "hug"
   | "ready"
@@ -73,6 +75,7 @@ export interface Orange {
 }
 
 export type ActivityId =
+  | "swim"
   | "toss"
   | "tag"
   | "comb"
@@ -96,6 +99,7 @@ export interface Memory {
 }
 
 export type SimEvent =
+  | { type: "splash"; who: TwinId }
   | { type: "bell"; count: number }
   | { type: "catch" }
   | { type: "tag" }

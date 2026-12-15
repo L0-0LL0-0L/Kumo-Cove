@@ -1,121 +1,192 @@
-import * as T from "three";
+/**
+ * Nori and Miso: custom low-poly panda cubs built from reshaped icospheres,
+ * with an articulated rig animated procedurally from the simulation's state.
+ */
+import * as THREE from "three";
 
-// Dimensions relative to half head width. The same implicit surface places the
-// eye markings and defines the muzzle, so neither pops free in profile.
-export function portrait(miso: boolean) {
-  const head = new T.Group(),
-    eyes: T.Group[] = [],
-    ears: T.Group[] = [];
-  const ivory = 0xfffbf2,
-    patch = 0x33333e,
-    fur = 0x282937,
-    ink = 0x100f19;
-  const solid = (
-    parent: T.Object3D,
-    geo: T.BufferGeometry,
-    c: number,
-    x: number,
-    y: number,
-    z: number,
-    flat = false,
-  ) => {
-    const mesh = new T.Mesh(
-      geo,
-      new T.MeshStandardMaterial({ color: c, flatShading: flat, roughness: 0.88 }),
-    );
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.position.set(x, y, z);
-    parent.add(mesh);
-    return mesh;
-  };
-  const oval = (
-    p: T.Object3D,
-    c: number,
-    x: number,
-    y: number,
-    z: number,
-    a: number,
-    b: number,
-    d: number,
-  ) => {
-    const o = solid(p, new T.SphereGeometry(1, 16, 10), c, x, y, z);
-    o.scale.set(a, b, d);
-    return o;
-  };
-  const width = (y: number) => 1 - 0.085 * y + 0.034 * Math.cos((y + 0.32) * 3.8);
-  const cheek = (x: number, y: number) => Math.exp(-(x * x * 7 + (y + 0.35) ** 2 * 8)) * 0.135;
-  const sp = (x: number, e: number) => Math.sign(x) * Math.abs(x) ** e;
-  const depth = (x: number, y: number) =>
-    0.842 *
-      Math.pow(
-        Math.max(0.001, 1 - Math.abs(y / 0.92) ** 2.48 - Math.abs(x / width(y)) ** 2.48),
-        1 / 2.48,
-      ) +
-    cheek(x, y);
-  const skin = new T.SphereGeometry(1, 32, 18),
-    pos = skin.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const y = sp(pos.getY(i), 2 / 2.48) * 0.92,
-      x = sp(pos.getX(i), 2 / 2.48) * width(y),
-      z = sp(pos.getZ(i), 2 / 2.48) * 0.842;
-    pos.setXYZ(i, x, y, z + cheek(x, y) * T.MathUtils.smoothstep(z, 0, 0.5));
+import { angleDiff, clamp, damp, makeRng, smoothstep } from "./mathx";
+import type { Twin, TwinId } from "./types";
+
+import { Builder, V, blob, fromTriangles, mat4, mix, tube } from "./geo";
+import type { Materials } from "./materials";
+
+const IVORY = new THREE.Color("#f1e7d3");
+const IVORY_LOW = new THREE.Color("#e2d2b8");
+const BELLY = new THREE.Color("#efe5d2");
+const BELLY_LOW = new THREE.Color("#dccbb0");
+const CHARCOAL = new THREE.Color("#2e2a2d");
+const CHARCOAL_LIT = new THREE.Color("#3d383c");
+const PAD = new THREE.Color("#6e5c60");
+const INSET = new THREE.Color("#55484c");
+
+/** The head as a radial shape: rounded-square, widest at the low cheeks, flattened chin, small muzzle. */
+function headPoint(dir: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+  const n = 2.6;
+  const a = 0.3;
+  const b = 0.25;
+  const c = 0.268;
+  const r = Math.pow(
+    Math.pow(Math.abs(dir.x / a), n) +
+      Math.pow(Math.abs(dir.y / b), n) +
+      Math.pow(Math.abs(dir.z / c), n),
+    -1 / n,
+  );
+  out.copy(dir).multiplyScalar(r);
+  const low = smoothstep(0.1, -0.16, out.y);
+  out.x *= 1 + 0.17 * low - 0.07 * smoothstep(0.04, 0.24, out.y);
+  if (out.y < -0.185) out.y = -0.185 + (out.y + 0.185) * 0.4;
+  if (out.z > 0) {
+    const mx = out.x / 0.115;
+    const my = (out.y + 0.085) / 0.085;
+    out.z += 0.048 * Math.exp(-(mx * mx + my * my));
   }
-  skin.computeVertexNormals();
-  solid(head, skin, ivory, 0, 0, 0, true);
-  for (const side of [-1, 1]) {
-    const ear = new T.Group();
-    ear.position.set(side * 0.729, 0.713, 0.235);
-    ear.rotation.z = -side * 0.61;
-    head.add(ear);
-    ears.push(ear);
-    oval(ear, fur, 0, 0.025, 0, 0.317, 0.326, 0.224);
-    oval(ear, 0x464450, 0, 0.04, 0.095, 0.215, 0.227, 0.145);
-    const style = miso ? 0.03 : 0;
-    const marking = new T.BufferGeometry(),
-      v: number[] = [],
-      tri: number[] = [];
-    for (let i = 0; i <= 5; i++)
-      for (let j = 0; j < 32; j++) {
-        const t = (j * Math.PI) / 16,
-          r = i / 5,
-          u = r * Math.cos(t),
-          b = r * Math.sin(t);
-        const x = side * (0.463 + (0.249 - 0.022 * b) * u - 0.063 * b),
-          y = -0.115 + style + b * 0.318;
-        v.push(x, y, depth(x, y) + 0.012 + 0.011 * (1 - r * r));
-        if (i) {
-          const q = 32 * i + j,
-            w = 32 * i + ((j + 1) % 32);
-          tri.push(q - 32, q, w, w, w - 32, q - 32);
-        }
-      }
-    marking.setAttribute("position", new T.Float32BufferAttribute(v, 3));
-    marking.setIndex(tri);
-    marking.computeVertexNormals();
-    const m = solid(head, marking, patch, 0, 0, 0);
-    m.material.side = T.DoubleSide;
-    const eye = new T.Group();
-    eye.position.set(side * 0.435, -0.072 + style, depth(0.435, -0.072 + style) + 0.029);
-    eye.rotation.y = side * 0.305;
-    head.add(eye);
-    eyes.push(eye);
-    const iris = oval(eye, ink, 0, 0, 0, 0.162, 0.182, 0.062);
-    iris.material.roughness = 0.32;
-    const star = oval(eye, 0xffffff, -0.05, 0.057, 0.058, 0.036, 0.047, 0.016);
-    star.material.emissive.set(0xeeeeff);
-    star.castShadow = false;
-    const dot = oval(eye, 0xe9f8ff, 0.058, -0.055, 0.058, 0.015, 0.018, 0.007);
-    dot.castShadow = false;
-  }
-  const nose = new T.SphereGeometry(1, 12, 9),
-    n = nose.attributes.position;
-  for (let i = 0; i < n.count; i++) n.setX(i, n.getX(i) * (0.86 + 0.45 * n.getY(i)));
-  nose.computeVertexNormals();
-  solid(head, nose, ink, 0, -0.27, depth(0, -0.27) + 0.017).scale.set(0.146, 0.094, 0.076);
-  const points = [-0.082, -0.04, 0, 0.04, 0.082].map((x) => {
-    const y = -0.437 + (miso ? 0.028 : -0.025) * Math.abs(x / 0.082);
-    return new T.Vector3(x, y, depth(x, y) + 0.01);
-  });
-  solid(head, new T.TubeGeometry(new T.CatmullRomCurve3(points), 8, 0.012, 6, false), ink, 0, 0, 0);
-  return { head, eyes, ears };
+  return out;
 }
+
+const tmpDir = new THREE.Vector3();
+const surf = (x: number, y: number, z: number, lift = 1): THREE.Vector3 => {
+  tmpDir.set(x, y, z).normalize();
+  return headPoint(tmpDir, new THREE.Vector3()).multiplyScalar(lift);
+};
+
+interface Look {
+  patchSlant: number;
+  patchSize: number;
+  scarf: string;
+  scarfDark: string;
+  scarfTilt: number;
+}
+const LOOKS: Record<TwinId, Look> = {
+  nori: { patchSlant: 0.5, patchSize: 1, scarf: "#1f9f97", scarfDark: "#157f7a", scarfTilt: 0 },
+  miso: {
+    patchSlant: 0.62,
+    patchSize: 1.06,
+    scarf: "#f28a2e",
+    scarfDark: "#d56f1c",
+    scarfTilt: 0.28,
+  },
+};
+
+/** A slanting bean-shaped eye patch that follows the curve of the cheek. */
+function eyePatch(side: number, look: Look, asym: number): THREE.BufferGeometry {
+  const centre = new THREE.Vector3(side * 0.47, -0.035, 0.88).normalize();
+  const t1 = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), centre).normalize();
+  const t2 = new THREE.Vector3().crossVectors(centre, t1).normalize();
+  const ru = 0.2 * look.patchSize * (1 + asym * 0.06);
+  const rv = 0.285 * look.patchSize;
+  const slant = side * (look.patchSlant + asym * 0.1);
+  const rings = [0.55, 1];
+  const seg = 14;
+  const pt = (ang: number, f: number, lift: number) => {
+    let u = Math.cos(ang) * ru * f;
+    const v = Math.sin(ang) * rv * f;
+    const vn = v / rv;
+    u *= 1 + 0.26 * -vn; // wider at the bottom
+    u += side * 0.05 * (vn * vn - 0.3); // bean curve
+    const us = u * Math.cos(slant) - v * Math.sin(slant);
+    const vs = u * Math.sin(slant) + v * Math.cos(slant);
+    tmpDir.copy(centre).addScaledVector(t1, us).addScaledVector(t2, vs).normalize();
+    return headPoint(tmpDir, new THREE.Vector3()).multiplyScalar(lift);
+  };
+  const tris: number[] = [];
+  const push = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
+    if (side > 0) tris.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    else tris.push(a.x, a.y, a.z, c.x, c.y, c.z, b.x, b.y, b.z);
+  };
+  const mid = pt(0, 0, 1.03);
+  for (let i = 0; i < seg; i++) {
+    const a0 = (i / seg) * Math.PI * 2;
+    const a1 = ((i + 1) / seg) * Math.PI * 2;
+    const p0 = pt(a0, rings[0]!, 1.026);
+    const p1 = pt(a1, rings[0]!, 1.026);
+    const q0 = pt(a0, rings[1]!, 1.012);
+    const q1 = pt(a1, rings[1]!, 1.012);
+    push(mid, p0, p1);
+    push(p0, q0, q1);
+    push(p0, q1, p1);
+  }
+  return fromTriangles(tris);
+}
+
+function buildHead(id: TwinId): THREE.BufferGeometry {
+  const look = LOOKS[id];
+  const b = new Builder(id === "nori" ? 21 : 22);
+  const p = new THREE.Vector3();
+  b.add(
+    blob(1, 2, (v) => {
+      headPoint(v.normalize(), p);
+      v.copy(p);
+    }),
+    {
+      color: (c) => mix(IVORY_LOW, IVORY, smoothstep(-0.2, 0.08, c.y + c.z * 0.25)),
+      jitter: 0.018,
+    },
+  );
+  const asym = id === "nori" ? 1 : -1;
+  b.add(eyePatch(1, look, asym), {
+    color: (c) => mix(CHARCOAL, CHARCOAL_LIT, smoothstep(-0.1, 0.1, c.y)),
+    jitter: 0.03,
+  });
+  b.add(eyePatch(-1, look, -asym), {
+    color: (c) => mix(CHARCOAL, CHARCOAL_LIT, smoothstep(-0.1, 0.1, c.y)),
+    jitter: 0.03,
+  });
+  // nose: a small soft triangle pointing down
+  const nose = surf(0, -0.215, 1, 1.0);
+  b.add(
+    blob([0.04, 0.026, 0.022], 1, (v) => {
+      const t = (v.y + 0.026) / 0.052;
+      v.x *= 0.38 + 0.62 * Math.pow(t, 0.8);
+    }),
+    { m: mat4(nose.x, nose.y, nose.z + 0.012, 0, 1, -0.15), color: "#1b181a", jitter: 0.02 },
+  );
+  // mouth: a short line and two fine upturned strokes
+  const stroke = (pts: THREE.Vector3[]) =>
+    b.add(
+      tube(pts, () => 0.0045, 4),
+      { color: "#2a2326", jitter: 0 },
+    );
+  stroke([surf(0, -0.27, 1, 1.012), surf(0, -0.305, 1, 1.014), surf(0, -0.335, 1, 1.014)]);
+  for (const s of [-1, 1]) {
+    stroke([
+      surf(0, -0.335, 1, 1.014),
+      surf(s * 0.03, -0.352, 1, 1.014),
+      surf(s * 0.062, -0.348, 1, 1.014),
+      surf(s * 0.088, -0.325, 1, 1.012),
+    ]);
+  }
+  return b.build();
+}
+
+function buildEar(): THREE.BufferGeometry {
+  const b = new Builder(31);
+  b.add(
+    blob([0.104, 0.098, 0.06], 1, (v) => {
+      if (v.y < -0.05) v.y = -0.05 + (v.y + 0.05) * 0.5;
+    }),
+    {
+      m: mat4(0, 0.07, 0),
+      color: (c) => mix(CHARCOAL, CHARCOAL_LIT, smoothstep(-0.05, 0.1, c.y)),
+      jitter: 0.04,
+    },
+  );
+  b.add(blob([0.056, 0.052, 0.02], 1), { m: mat4(0, 0.07, 0.05), color: INSET, jitter: 0.03 });
+  return b.build();
+}
+
+export {
+  LOOKS,
+  surf,
+  buildHead,
+  buildEar,
+  headPoint,
+  BELLY,
+  BELLY_LOW,
+  CHARCOAL,
+  CHARCOAL_LIT,
+  PAD,
+  INSET,
+  IVORY,
+  IVORY_LOW,
+  type Look,
+};

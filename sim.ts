@@ -14,6 +14,8 @@ import {
   type WeatherLevels,
 } from "./weather";
 import {
+  LAGOON,
+  inLagoon,
   ARCHES,
   BAMBOO,
   BASKET,
@@ -38,7 +40,7 @@ import {
 
 export const WALK_SPEED = 1.05;
 export const RUN_SPEED = 2.5;
-const BODY_GAP = 0.675;
+const BODY_GAP = 0.62;
 const MAX_MEMORIES = 90;
 export const SAVE_VERSION = 1;
 
@@ -94,7 +96,8 @@ export function chooseActivity(c: ChoiceContext): ActivityId {
     fire: (1 - low("warmth")) * 2.5 + (isDusk(c.hour) ? 0.7 : -0.4),
     rest: (1 - low("energy")) * 1.9,
   };
-  if (causewayOpen(c.tide) && c.lastArchDay !== c.day && c.hour > 7 && c.hour < 18) score.arches = 1.7;
+  if (causewayOpen(c.tide) && c.lastArchDay !== c.day && c.hour > 7 && c.hour < 18)
+    score.arches = 1.7;
   let best: ActivityId = "toss";
   let bestScore = -Infinity;
   for (const key of Object.keys(score) as ActivityId[]) {
@@ -110,7 +113,13 @@ export function chooseActivity(c: ChoiceContext): ActivityId {
   return best;
 }
 
-const freshNeeds = (): Needs => ({ hunger: 0.74, energy: 0.82, warmth: 0.8, play: 0.5, bond: 0.78 });
+const freshNeeds = (): Needs => ({
+  hunger: 0.74,
+  energy: 0.82,
+  warmth: 0.8,
+  play: 0.5,
+  bond: 0.78,
+});
 
 function makeTwin(id: TwinId, p: P2): Twin {
   return {
@@ -158,6 +167,105 @@ export class Simulation {
   readonly events: SimEvent[] = [];
 
   private rand: () => number;
+  /** A model chooses intent. Physics and the weather can always veto it. */
+  private intent: { choice: ActivityId; expires: number; token: string } | null = null;
+  private lastDip = -Infinity;
+  private swimRequested = false;
+  private headingHome = false;
+  private localDip = true;
+  speaking: TwinId | null = null;
+  activeDecision = "";
+  decisionCount = 0;
+  hostedUntil = 0;
+  get inSea() {
+    return (
+      this.activity === "swim" &&
+      this.twins.some((t) => inLagoon(t.x, t.z) && this.tide - heightAt(t.x, t.z) > 0.12)
+    );
+  }
+  get safeToSwim() {
+    return (
+      this.hour >= 6 &&
+      this.hour < 19.6 &&
+      this.weather.rain < 0.18 &&
+      this.weatherChoice !== "rain" &&
+      this.weatherKind !== "rain"
+    );
+  }
+  get goingHome() {
+    return this.headingHome;
+  }
+  requestSwim() {
+    if (this.activity === "swim") {
+      this.headingHome = true;
+      return "back";
+    }
+    if (!this.safeToSwim) return "unsafe";
+    this.swimRequested = true;
+    return "swim";
+  }
+  /** Synchronise only the shared environmental clock and future decisions.
+   * Emotes, bell calls and sky controls are private to this viewer. */
+  synchronise(seconds: number) {
+    if (Number.isFinite(seconds) && seconds >= 0 && Math.abs(seconds - this.worldSeconds) > 0.95)
+      this.worldSeconds = seconds;
+  }
+  cancelPlan() {
+    this.hostedUntil = 0;
+    this.intent = null;
+    this.activeDecision = "";
+  }
+  plan(choice: ActivityId, validSeconds: number, token: string) {
+    if (
+      !token ||
+      validSeconds <= 0 ||
+      token === this.activeDecision ||
+      token === this.intent?.token
+    )
+      return;
+    this.hostedUntil = this.elapsed + validSeconds;
+    this.intent = { choice, expires: this.hostedUntil, token };
+  }
+  private takeIntent(force = false) {
+    const i = this.intent;
+    if (!i) return false;
+    if (this.elapsed >= i.expires) {
+      this.intent = null;
+      return false;
+    }
+    if (
+      this.swimRequested ||
+      (this.activity === "swim" && this.script) ||
+      (this.activity === "bell" && this.script) ||
+      this.orange.mode === "air"
+    )
+      return false;
+    const id = i.choice;
+    if (
+      (this.weather.rain > 0.35 && id !== "rain" && id !== "sleep") ||
+      (isNight(this.hour) && !["sleep", "fire", "rain"].includes(id))
+    )
+      return false;
+    if (
+      (id === "swim" && !this.safeToSwim) ||
+      (id === "rain" && this.weather.rain < 0.2) ||
+      (id === "sleep" && !isNight(this.hour)) ||
+      (id === "arches" && !causewayOpen(this.tide + 0.035))
+    )
+      return false;
+    if (
+      !force &&
+      this.script &&
+      this.activity !== id &&
+      this.elapsed - (this.pairedStarts.at(-1) ?? 0) < 3.8
+    )
+      return false;
+    this.intent = null;
+    if (this.activity !== id || !this.script) this.begin(id);
+    this.activeDecision = i.token;
+    this.decisionCount++;
+    return true;
+  }
   private now: () => number;
   private script: Script | null = null;
   private effects: Effects = {};
@@ -221,9 +329,9 @@ export class Simulation {
   /** Approximate paw position used for the orange's path. */
   paw(t: Twin): [number, number, number] {
     return [
-      t.x + Math.sin(t.heading) * 0.354,
+      t.x + Math.sin(t.heading) * 0.3,
       heightAt(t.x, t.z) + (t.posture === "stand" ? 0.52 : 0.4),
-      t.z + Math.cos(t.heading) * 0.354,
+      t.z + Math.cos(t.heading) * 0.3,
     ];
   }
 
@@ -320,7 +428,13 @@ export class Simulation {
         : weatherAt(day, hour) === "rain"
           ? "rain"
           : (["away", "bamboo", "comb", "away"] as const)[(i + day) % 4]!;
-      this.remember(i % 2 === 0 ? "nori" : "miso", kind, nowMs - seconds * 1000 * (1 - frac), day, hour);
+      this.remember(
+        i % 2 === 0 ? "nori" : "miso",
+        kind,
+        nowMs - seconds * 1000 * (1 - frac),
+        day,
+        hour,
+      );
     }
     const kindNow = this.targetWeather();
     this.weatherKind = kindNow;
@@ -343,7 +457,7 @@ export class Simulation {
       }
     }
     this.checkInterrupts();
-    if (!this.script) this.begin(this.pickNext());
+    if (!this.script && !this.takeIntent(true)) this.begin(this.pickNext());
     const s = this.script;
     if (s && s.next(dt).done) {
       if (this.script === s) this.script = null;
@@ -439,16 +553,29 @@ export class Simulation {
 
   private checkInterrupts(): void {
     const act = this.activity;
+    if (act === "swim" && this.script) {
+      if (this.bellPending || !this.safeToSwim) this.headingHome = true;
+      return;
+    }
     if (this.bellPending) {
       this.bellPending = false;
       this.begin("bell");
       return;
+    }
+    if (this.swimRequested && this.orange.mode !== "air" && act !== "bell") {
+      this.swimRequested = false;
+      if (this.safeToSwim) {
+        this.replan = false;
+        this.begin("swim");
+        return;
+      }
     }
     if (this.replan) {
       this.replan = false;
       if (act !== "bell") this.script = null;
       return;
     }
+    if (this.takeIntent()) return;
     if (this.weather.rain > 0.35 && act !== "rain" && act !== "bell") {
       const bothDry = sheltered(this.nori.x, this.nori.z) && sheltered(this.miso.x, this.miso.z);
       if (!(act === "sleep" && bothDry)) this.begin("rain");
@@ -458,6 +585,17 @@ export class Simulation {
   private pickNext(): ActivityId {
     const last = this.recent[this.recent.length - 1];
     const calm = !isNight(this.hour) && this.weather.rain < 0.2;
+    if (
+      this.safeToSwim &&
+      this.hostedUntil <= this.elapsed &&
+      this.elapsed - this.lastDip > 304 &&
+      this.elapsed > 31 &&
+      this.activity !== "swim" &&
+      this.hour < 17.3 &&
+      Math.min(this.miso.needs.energy, this.nori.needs.energy) > 0.3
+    ) {
+      return "swim";
+    }
     const urgent =
       Math.min(this.nori.needs.hunger, this.miso.needs.hunger) < 0.25 ||
       Math.min(this.nori.needs.warmth, this.miso.needs.warmth) < 0.25;
@@ -486,6 +624,12 @@ export class Simulation {
 
   private begin(id: ActivityId, script?: Script): void {
     this.activity = id;
+    this.activeDecision = "";
+    if (id === "swim") {
+      this.headingHome = false;
+      this.lastDip = this.elapsed;
+    }
+    if (this.pairedStarts.length > 150) this.pairedStarts.splice(0, 60);
     this.recent.push(id);
     if (this.recent.length > 6) this.recent.shift();
     if (id !== "interlude") this.pairedStarts.push(this.elapsed);
@@ -509,6 +653,8 @@ export class Simulation {
 
   private scriptFor(id: ActivityId): Script {
     switch (id) {
+      case "swim":
+        return this.swim();
       case "toss":
         return this.toss(false);
       case "tag":
@@ -633,7 +779,7 @@ export class Simulation {
     const b = this.brother(t);
     const d = Math.hypot(b.x - t.x, b.z - t.z) || 1;
     const vx = ((b.x - t.x) / d) * 0.72;
-    const vz = ((b.z - t.z) / d) * 0.72 + 0.98;
+    const vz = ((b.z - t.z) / d) * 0.72 + 0.7;
     return Math.atan2(vx, vz);
   }
 
@@ -656,7 +802,7 @@ export class Simulation {
     const step = Math.min(t.speed * dt, d);
     let nx: number;
     let nz: number;
-    if (d < 0.3 && d > 0) {
+    if (d < 0.3) {
       nx = t.x + (dx / d) * step;
       nz = t.z + (dz / d) * step;
     } else {
@@ -682,7 +828,7 @@ export class Simulation {
   private separate(): void {
     const { nori, miso } = this;
     const d = dist(nori.x, nori.z, miso.x, miso.z);
-    const min = nori.posture === "stand" && miso.posture === "stand" ? BODY_GAP : 0.64;
+    const min = nori.posture === "stand" && miso.posture === "stand" ? BODY_GAP : 0.5;
     if (d < min && d > 1e-4) {
       const push = Math.min((min - d) / 2, 0.02);
       const ux = (nori.x - miso.x) / d;
@@ -696,7 +842,7 @@ export class Simulation {
 
   private route(t: Twin, target: P2): P2[] {
     const offshoreNow = inland(t.x, t.z) < 0.6 && causewayDistance(t.x, t.z) < 2.5;
-    const offshoreTarget = inland(target[0], target[1]) < 0.6 && target[1] < -2.25;
+    const offshoreTarget = inland(target[0], target[1]) < 0.6;
     if (offshoreNow === offshoreTarget) return [target];
     let nearest = 0;
     let best = Infinity;
@@ -880,8 +1026,10 @@ export class Simulation {
       orange.fumble = throws > 1 && this.rand() < (catcher.id === "miso" ? 0.15 : 0.06);
       if (orange.fumble) {
         const side = this.rand() < 0.5 ? -1 : 1;
-        orange.x = catcher.x + Math.cos(catcher.heading) * 0.55 * side + Math.sin(catcher.heading) * 0.2;
-        orange.z = catcher.z - Math.sin(catcher.heading) * 0.55 * side + Math.cos(catcher.heading) * 0.2;
+        orange.x =
+          catcher.x + Math.cos(catcher.heading) * 0.55 * side + Math.sin(catcher.heading) * 0.2;
+        orange.z =
+          catcher.z - Math.sin(catcher.heading) * 0.55 * side + Math.cos(catcher.heading) * 0.2;
       }
       this.g(catcher, "catch");
       catcher.look = "orange";
@@ -1060,6 +1208,114 @@ export class Simulation {
     this.remember(who, "comb", undefined, undefined, undefined, find);
   }
 
+  /** The two lanes end a few body lengths beyond the breaking waves.
+   * Every trip includes a return to dry sand, even after a storm or a bell. */
+  private *swim(): Script {
+    const [n, m] = this.twins;
+    this.effects = { play: 0.022, energy: -0.003, warmth: -0.004, bond: 0.004 };
+    this.say("Miso has spotted a patch of blue water. Nori checks the tide.");
+    yield* this.par(this.go(n, LAGOON.entry[0], 1.72), this.go(m, LAGOON.entry[1], 1.8));
+    if (!this.headingHome) {
+      this.say("In they go. Miso gets his ears wet first.");
+      n.look = m.look = "ahead";
+      yield* this.par(this.crossFoam(n, 0, false), this.crossFoam(m, 1, false));
+    }
+    if (!this.headingHome) {
+      this.say("The brothers are paddling together in the shallows.");
+      this.g(n, "paddle");
+      this.g(m, "paddle");
+      let s = 0,
+        previous = -1;
+      while (s < 14.6 && !this.headingHome) {
+        const dt = yield;
+        s += dt;
+        const beat = Math.floor(s / 3);
+        if (beat !== previous) {
+          previous = beat;
+          if (beat === 1 || beat === 3) {
+            const who = beat === 1 ? m : n;
+            this.g(who, "splash");
+            this.events.push({ type: "splash", who: who.id });
+            this.say(
+              beat === 1 ? "Miso starts a splash fight." : "Nori splashes back with both paws.",
+            );
+          } else if (beat === 2 || beat === 4)
+            this.say(
+              beat === 2
+                ? "The little waves lift them up, side by side."
+                : "A race along the shore, just above the sandy bottom.",
+            );
+        }
+        for (let i = 0; i < 2; i++) {
+          const t = i === 0 ? n : m;
+          if (t.gesture === "splash" && t.gestureT > 0.98) this.g(t, "paddle");
+          const sign = i === 0 ? 1 : -1;
+          const alpha = s * 0.93 + i * 0.6;
+          const tx = 8.28 + 0.4 * Math.sin(alpha) + 0.105 * Math.cos(s * 2.14 + i);
+          const tz = LAGOON.outer[i]![1] + sign * (0.025 + 0.083 * Math.sin(0.91 * s + i));
+          const len = dist(t.x, t.z, tx, tz);
+          const k = Math.min(1, (0.84 * dt) / Math.max(0.0001, len));
+          t.x += (tx - t.x) * k;
+          t.z += (tz - t.z) * k;
+          t.speed = (len * k) / Math.max(0.001, dt);
+          t.stride += len * k;
+          const face =
+            1.42 - sign * (0.35 + 0.34 * Math.sin(alpha * 0.86)) + 0.22 * Math.sin(alpha);
+          t.heading += clamp(angleDiff(t.heading, face), -dt * 2.58, dt * 2.58);
+          t.look = t.gesture === "splash" ? "brother" : "viewer";
+        }
+      }
+      if (s > 2) this.remember(this.either(), "swim");
+    }
+    this.headingHome = true;
+    this.g(n, "none");
+    this.g(m, "none");
+    this.say(
+      this.weather.rain > 0.15
+        ? "A shower is coming. Both brothers paddle to shore."
+        : "Back to the warm sand, two sets of wet paws.",
+    );
+    yield* this.par(this.crossFoam(n, 0, true), this.crossFoam(m, 1, true));
+    this.headingHome = false;
+    if (this.bellPending) {
+      this.bellPending = false;
+      this.begin("bell");
+      return;
+    }
+    if (!this.safeToSwim) return;
+    this.g(n, "stretch");
+    this.g(m, "giggle");
+    yield* this.wait(1.25);
+  }
+  private *crossFoam(t: Twin, i: 0 | 1, inbound: boolean): Script {
+    const point = (inbound ? LAGOON.entry : LAGOON.outer)[i];
+    t.look = "ahead";
+    const fromZ = t.z;
+    let age = 0;
+    while (age < 12) {
+      const dt = yield;
+      age += dt;
+      if (!inbound && this.headingHome) break;
+      const dx = point[0] - t.x,
+        dz = point[1] - t.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.03) break;
+      const desired = Math.atan2(dx, dz),
+        diff = angleDiff(t.heading, desired);
+      t.heading += clamp(diff, -4.3 * dt, 4.3 * dt);
+      const depth = this.tide - heightAt(t.x, t.z);
+      const speed = (depth > 0.25 ? 0.95 : 1.7) * (i === 0 ? 0.93 : 1);
+      t.speed = damp(t.speed, Math.abs(diff) > 1.1 ? 0.08 : speed, 8, dt);
+      const step = Math.min(d, t.speed * dt);
+      t.x += (dx / d) * step;
+      t.z += (dz / d) * step;
+      t.stride += step;
+      this.g(t, depth > 0.2 ? "paddle" : "none");
+    }
+    t.speed = 0;
+    this.g(t, "none");
+  }
+
   private *bamboo(): Script {
     const { nori, miso } = this;
     this.say("Off to the bamboo stand for fresh shoots.");
@@ -1080,6 +1336,11 @@ export class Simulation {
     yield* this.par(
       this.go(nori, SPOT.bambooSitNori, WALK_SPEED, this.facingBrother(nori, 0.45)),
       this.go(miso, SPOT.bambooSitMiso, WALK_SPEED, this.facingBrother(miso, 0.45)),
+    );
+    // The first arrival may have turned towards his brother while he was still walking.
+    yield* this.par(
+      this.turn(nori, this.facingBrother(nori, 0.55)),
+      this.turn(miso, this.facingBrother(miso, 0.55)),
     );
     nori.posture = "sit";
     miso.posture = "sit";
@@ -1171,13 +1432,7 @@ export class Simulation {
     this.say("The air has turned cold. They head for the fire.");
     yield* this.par(
       this.go(nori, SPOT.fireNori, WALK_SPEED * 1.2, this.facing(nori, FIRE)),
-      // Approach from the seaward side so Miso never has to squeeze past Nori to sit down.
-      this.go(
-        miso,
-        [[1.25, -0.42], [1.27, -2.26], SPOT.fireMiso],
-        WALK_SPEED * 1.2,
-        this.facing(miso, FIRE),
-      ),
+      this.go(miso, SPOT.fireMiso, WALK_SPEED * 1.2, this.facing(miso, FIRE)),
     );
     nori.posture = "sit";
     miso.posture = "sit";
@@ -1417,14 +1672,19 @@ export class Simulation {
       },
     ];
     const misoJobs: Job[] = [
-      { at: [1.95, 1.61], look: [2.9, 2.5], gesture: "dig", text: "Miso is following the red crab" },
+      { at: [2.3, 2.1], look: [2.9, 2.5], gesture: "dig", text: "Miso is following the red crab" },
       {
-        at: [2.61, -0.08],
+        at: [4.2, -1.2],
         look: [9, -1.5],
         gesture: "cheer",
         text: "Miso is daring the foam to catch him",
       },
-      { at: [-2.9, 0.9], look: [-3.5, 1.2], gesture: "bend", text: "Miso is choosing a flower" },
+      {
+        at: [-2.6, -0.5],
+        look: [-3.2, -0.3],
+        gesture: "bend",
+        text: "Miso is drawing in the sand with one claw",
+      },
       {
         at: [BASKET[0] + 0.75, BASKET[1] + 0.6],
         look: BASKET,
