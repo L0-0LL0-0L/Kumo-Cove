@@ -1,0 +1,28 @@
+{
+  "name": "nori-and-miso",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A quiet island for two panda cubs.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "preview": "vite preview",
+    "offline": "npm run build && node offline.cjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/fredoka": "5.3.1",
+    "@fontsource-variable/nunito": "5.3.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

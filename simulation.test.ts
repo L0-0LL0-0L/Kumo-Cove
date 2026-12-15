@@ -1,0 +1,303 @@
+import { describe, expect, it } from "vitest";
+
+import { loadSave, writeSave } from "./persist";
+import { DAY_SECONDS, hourOf, isNight } from "./clock";
+import { dist } from "./mathx";
+import { RUN_SPEED, Simulation, chooseActivity, type ChoiceContext } from "./sim";
+import type { ActivityId, Needs } from "./types";
+import { daySchedule, weatherAt } from "./weather";
+import { causewayOpen, heightAt, sheltered, tideAt } from "./world";
+
+const DT = 1 / 30;
+const run = (sim: Simulation, seconds: number, each?: () => void) => {
+  for (let t = 0; t < seconds; t += DT) {
+    sim.step(DT);
+    each?.();
+  }
+};
+const needs = (over: Partial<Needs> = {}): Needs => ({
+  hunger: 0.8,
+  energy: 0.8,
+  warmth: 0.8,
+  play: 0.8,
+  bond: 0.8,
+  ...over,
+});
+const ctx = (over: Partial<ChoiceContext> = {}): ChoiceContext => ({
+  hour: 11,
+  rain: 0,
+  tide: 0.2,
+  day: 0,
+  nori: needs(),
+  miso: needs(),
+  recent: [],
+  lastArchDay: -1,
+  rand: () => 0.5,
+  ...over,
+});
+
+describe("clock and weather", () => {
+  it("opens in late morning and a day lasts twelve minutes", () => {
+    expect(hourOf(0)).toBeCloseTo(10.5);
+    expect(hourOf(DAY_SECONDS)).toBeCloseTo(10.5);
+    expect(DAY_SECONDS).toBe(720);
+  });
+
+  it("opens under a clear sky and showers return to clear several times a day", () => {
+    expect(weatherAt(0, 10.5)).toBe("clear");
+    for (const day of [0, 1, 5]) {
+      const kinds = daySchedule(day).map((s) => s.kind);
+      const showers = kinds.filter((k, i) => k === "rain" && kinds[i + 1] === "clear").length;
+      expect(showers).toBeGreaterThanOrEqual(3);
+      expect(kinds).toContain("breezy");
+      expect(kinds).toContain("overcast");
+    }
+  });
+
+  it("moves the tide so the causeway opens only around low water", () => {
+    expect(causewayOpen(tideAt(14))).toBe(true);
+    expect(causewayOpen(tideAt(8))).toBe(false);
+  });
+});
+
+describe("choosing what to do", () => {
+  it("shelters when it rains, whatever else they want", () => {
+    expect(chooseActivity(ctx({ rain: 0.8, nori: needs({ hunger: 0.05 }) }))).toBe("rain");
+  });
+  it("sleeps at night and warms up first if one brother is cold", () => {
+    expect(chooseActivity(ctx({ hour: 23 }))).toBe("sleep");
+    expect(chooseActivity(ctx({ hour: 23, miso: needs({ warmth: 0.1 }) }))).toBe("fire");
+  });
+  it("lets either brother's hunger send them both to the bamboo", () => {
+    expect(chooseActivity(ctx({ miso: needs({ hunger: 0.1 }) }))).toBe("bamboo");
+    expect(chooseActivity(ctx({ nori: needs({ hunger: 0.1 }) }))).toBe("bamboo");
+  });
+  it("goes to the fire when cold by day and plays when bored", () => {
+    expect(chooseActivity(ctx({ nori: needs({ warmth: 0.1 }) }))).toBe("fire");
+    expect(["toss", "tag"]).toContain(
+      chooseActivity(ctx({ nori: needs({ play: 0 }), miso: needs({ play: 0 }) })),
+    );
+  });
+  it("does not repeat what they just did", () => {
+    const bored = { nori: needs({ play: 0.1 }), miso: needs({ play: 0.1 }) };
+    const first = chooseActivity(ctx(bored));
+    expect(chooseActivity(ctx({ ...bored, recent: [first] }))).not.toBe(first);
+  });
+  it("walks to the arches only at low tide", () => {
+    expect(chooseActivity(ctx({ tide: -0.28, hour: 14 }))).toBe("arches");
+    expect(chooseActivity(ctx({ tide: 0.2, hour: 14 }))).not.toBe("arches");
+  });
+});
+
+describe("the living island", () => {
+  it("opens with both brothers together, tossing the orange from paw to paw", () => {
+    const sim = new Simulation({ seed: 1 });
+    expect(sim.activity).toBe("toss");
+    expect(dist(sim.nori.x, sim.nori.z, sim.miso.x, sim.miso.z)).toBeLessThan(2);
+    const holders = new Set<string>();
+    let flights = 0;
+    let wasAir = false;
+    run(sim, 14, () => {
+      if (sim.orange.mode === "held") holders.add(sim.orange.holder);
+      const air = sim.orange.mode === "air";
+      if (air && !wasAir) flights++;
+      wasAir = air;
+    });
+    expect(holders).toEqual(new Set(["nori", "miso"]));
+    expect(flights).toBeGreaterThanOrEqual(4);
+  });
+
+  it("never teleports a brother or the orange, across a whole day of weather", () => {
+    const sim = new Simulation({ seed: 7 });
+    let prev = sim.twins.map((t) => [t.x, t.z] as const);
+    let prevOrange = sim.orangePosition();
+    let worst = 0;
+    let worstOrange = 0;
+    run(sim, DAY_SECONDS, () => {
+      sim.twins.forEach((t, i) => {
+        const p = prev[i]!;
+        worst = Math.max(worst, Math.hypot(t.x - p[0], t.z - p[1]));
+      });
+      prev = sim.twins.map((t) => [t.x, t.z] as const);
+      const o = sim.orangePosition();
+      worstOrange = Math.max(worstOrange, Math.hypot(o[0] - prevOrange[0], o[2] - prevOrange[2]));
+      prevOrange = o;
+      for (const t of sim.twins) {
+        for (const v of Object.values(t.needs)) {
+          expect(v).toBeGreaterThanOrEqual(0);
+          expect(v).toBeLessThanOrEqual(1);
+        }
+      }
+    });
+    expect(worst).toBeLessThan(RUN_SPEED * 1.1 * DT + 0.06);
+    expect(worstOrange).toBeLessThan(0.5);
+  });
+
+  it("starts a paired activity every 15 to 30 seconds or so by day", () => {
+    const sim = new Simulation({ seed: 3 });
+    run(sim, 200);
+    const gaps = sim.pairedStarts.slice(1).map((t, i) => t - sim.pairedStarts[i]!);
+    expect(gaps.length).toBeGreaterThanOrEqual(5);
+    const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+    expect(mean).toBeGreaterThan(14);
+    expect(mean).toBeLessThan(42);
+  });
+
+  it("does many different things in a day and remembers them in both voices", () => {
+    const sim = new Simulation({ seed: 11 });
+    const seen = new Set<ActivityId>();
+    run(sim, DAY_SECONDS, () => seen.add(sim.activity));
+    for (const a of ["toss", "tag", "comb", "bamboo", "rain", "fire", "sleep"] as const) {
+      expect(seen, `expected ${a}`).toContain(a);
+    }
+    expect(sim.memories.length).toBeGreaterThan(10);
+    expect(new Set(sim.memories.map((m) => m.who))).toEqual(new Set(["nori", "miso"]));
+  });
+
+  it("gets both brothers under the sailcloth when rain is chosen", () => {
+    const sim = new Simulation({ seed: 5 });
+    run(sim, 5);
+    sim.setWeather("rain");
+    run(sim, 16);
+    expect(sim.activity).toBe("rain");
+    for (const t of sim.twins) expect(sheltered(t.x, t.z)).toBe(true);
+    sim.resumeNatural();
+    run(sim, 30);
+    expect(sim.weather.rain).toBeLessThan(0.1);
+    expect(sim.activity).not.toBe("rain");
+  });
+
+  it("curls both brothers up in the tent at night and wakes them in the morning", () => {
+    const sim = new Simulation({ seed: 9 });
+    sim.setTime("night");
+    run(sim, 45);
+    expect(isNight(sim.hour)).toBe(true);
+    for (const t of sim.twins) {
+      expect(t.posture).toBe("curl");
+      expect(sheltered(t.x, t.z)).toBe(true);
+    }
+    sim.setTime("noon");
+    run(sim, 6);
+    for (const t of sim.twins) expect(t.posture).not.toBe("curl");
+  });
+
+  it("brings the brothers together when the bell is tapped twice, not once", () => {
+    const sim = new Simulation({ seed: 21 });
+    run(sim, 3);
+    expect(sim.tapBell()).toBe(1);
+    run(sim, 4);
+    expect(sim.activity).not.toBe("bell");
+    // wait for a spell apart
+    let guard = 0;
+    while (dist(sim.nori.x, sim.nori.z, sim.miso.x, sim.miso.z) < 3 && guard++ < 30 * 400) sim.step(DT);
+    expect(dist(sim.nori.x, sim.nori.z, sim.miso.x, sim.miso.z)).toBeGreaterThanOrEqual(3);
+    const bond = sim.miso.needs.bond;
+    sim.tapBell();
+    expect(sim.tapBell()).toBe(2);
+    let closest = Infinity;
+    let wasBell = false;
+    run(sim, 9, () => {
+      if (sim.activity === "bell") {
+        wasBell = true;
+        closest = Math.min(closest, dist(sim.nori.x, sim.nori.z, sim.miso.x, sim.miso.z));
+      }
+    });
+    expect(wasBell).toBe(true);
+    expect(closest).toBeLessThan(1);
+    expect(sim.memories.some((m) => m.kind === "bell")).toBe(true);
+    expect(sim.miso.needs.bond).toBeGreaterThanOrEqual(bond - 0.05);
+  });
+
+  it("gives each brother his own reaction to a tap", () => {
+    const sim = new Simulation({ seed: 2 });
+    sim.poke("nori");
+    sim.poke("miso");
+    expect(sim.nori.reaction).toBe("shy");
+    expect(sim.miso.reaction).toBe("hop");
+    run(sim, 2.2);
+    expect(sim.nori.reaction).toBe("none");
+  });
+
+  it("keeps the brothers on dry ground", () => {
+    const sim = new Simulation({ seed: 13 });
+    run(sim, 400, () => {
+      for (const t of sim.twins) expect(heightAt(t.x, t.z)).toBeGreaterThan(sim.tide - 0.2);
+    });
+  });
+
+  it("saves, and on return catches up on the time away", () => {
+    let now = 1_000_000;
+    const sim = new Simulation({ seed: 4, now: () => now });
+    run(sim, 60);
+    const save = JSON.parse(JSON.stringify(sim.serialize())) as ReturnType<Simulation["serialize"]>;
+    const before = save.memories.length;
+    now += 400_000; // 400 real seconds later
+    const back = new Simulation({ seed: 4, now: () => now });
+    back.restore(save);
+    expect(back.worldSeconds).toBeCloseTo(save.worldSeconds + 400, 3);
+    expect(back.memories.length).toBeGreaterThan(before);
+    expect(back.memories.slice(0, before).map((m) => m.text)).toEqual(save.memories.map((m) => m.text));
+    const times = back.memories.map((m) => m.at);
+    expect([...times].sort((a, b) => a - b)).toEqual(times);
+    expect(dist(back.nori.x, back.nori.z, back.miso.x, back.miso.z)).toBeLessThan(2.5);
+  });
+});
+
+describe("returning to the beach", () => {
+  it("treats unavailable or broken storage as a new visit", () => {
+    const blocked = {
+      getItem() {
+        throw new Error("blocked");
+      },
+      setItem() {
+        throw new Error("blocked");
+      },
+    };
+    expect(loadSave(blocked)).toBeNull();
+    expect(() => writeSave(blocked, new Simulation().serialize())).not.toThrow();
+    const data = new Simulation().serialize();
+    for (const raw of [
+      "broken",
+      JSON.stringify({ ...data, needs: {} }),
+      JSON.stringify({ ...data, memories: [{ who: "oops" }] }),
+    ]) {
+      expect(loadSave({ getItem: () => raw })).toBeNull();
+    }
+  });
+  it("lets the tide and sun resume after a manual weather change", () => {
+    const sim = new Simulation();
+    sim.setTime("sunrise");
+    sim.setWeather("rain");
+    run(sim, 14);
+    expect(sim.hour).toBeCloseTo(6.45);
+    expect(sim.weather.rain).toBeGreaterThan(0.94);
+    sim.resumeNatural();
+    run(sim, 9);
+    expect(sim.hour).toBeCloseTo(hourOf(sim.elapsed));
+    expect(sim.tide).toBeCloseTo(tideAt(sim.naturalHour));
+    expect(sim.weather.rain).toBeLessThan(0.01);
+  });
+  it("seats the brothers side by side, beyond the fire ring", () => {
+    const sim = new Simulation();
+    let together = false;
+    run(sim, 280, () => {
+      if (sim.nori.gesture === "warm" && sim.miso.gesture === "warm" && sim.activity === "fire") {
+        together = true;
+        expect(sim.miso.x - sim.nori.x).toBeGreaterThan(0.6);
+        expect(Math.abs(sim.nori.z - sim.miso.z)).toBeLessThan(0.25);
+      }
+    });
+    expect(together).toBe(true);
+  });
+  it("keeps recent memories bounded and in order even after long absences", () => {
+    let now = 0;
+    const sim = new Simulation({ now: () => now });
+    for (let i = 0; i < 36; i++) {
+      now += 900000;
+      sim.catchUp(900);
+    }
+    expect(sim.memories).toHaveLength(90);
+    const times = sim.memories.map((x) => x.at);
+    expect([...times].sort((a, b) => a - b)).toEqual(times);
+  });
+});
