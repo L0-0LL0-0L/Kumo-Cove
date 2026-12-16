@@ -1,3 +1,4 @@
+// These scenes pair with the same running simulation used by the 3D view.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { Island } from "./island";
@@ -24,6 +25,10 @@ import birdRace from "./birdRace.webp";
 import birdFlight from "./birdFlight.webp";
 import bambooGrove from "./bambooGrove.webp";
 import bambooCarry from "./bambooCarry.webp";
+import bambooFlip from "./bambooFlip.webp";
+import bambooTwist from "./bambooTwist.webp";
+import bambooMirror from "./bambooMirror.webp";
+import bambooLeap from "./bambooLeap.webp";
 import bambooPlay from "./bambooPlay.webp";
 import bambooLaugh from "./bambooLaugh.webp";
 
@@ -59,7 +64,7 @@ export function IslandApp() {
  * These original stills are taken from the 3D scene and carry no interface. */
 function Fallback({ island }: { island: Island }) {
   const s = useSyncExternalStore(island.subscribe, island.getState, island.getState);
-  const { flock, gamePhase } = island.sim;
+  const { flock, gamePhase, gameTime: beat } = island.sim;
   const { journey: j } = island.sim;
   const depth = Math.max(...island.sim.twins.map((t) => t.dive));
   const playing =
@@ -84,7 +89,15 @@ function Fallback({ island }: { island: Island }) {
               ? bambooCarry
               : gamePhase === "laugh"
                 ? bambooLaugh
-                : bambooPlay
+                : gamePhase === "taps" && beat > 1.93 && beat < 3.01
+                  ? bambooLeap
+                  : gamePhase === "taps" && beat > 4.18 && beat < 5.55
+                    ? bambooFlip
+                    : gamePhase === "taps" && beat > 6.96 && beat < 8.32
+                      ? bambooTwist
+                      : gamePhase === "taps" && beat > 9.72 && beat < 11.12
+                        ? bambooMirror
+                        : bambooPlay
           : s.activity === "birds"
             ? !flock.visible || !flock.chasing
               ? birdLanding
