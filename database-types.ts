@@ -1,3 +1,4 @@
+// Type declarations for the private worker and the read-only island feed.
 export type Json =
   | string
   | number
