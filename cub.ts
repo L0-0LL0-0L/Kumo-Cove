@@ -1,3 +1,4 @@
+// The moving pivot keeps the centre of the jump on its arc as the head and paws rotate.
 /**
  * Nori and Miso: custom low-poly panda cubs built from reshaped icospheres,
  * with an articulated rig animated procedurally from the simulation's state.
@@ -418,6 +419,7 @@ export class PandaRig {
     };
   }
 
+  private pivotOffset = new THREE.Vector3();
   update(dt: number, time: number, twin: Twin, ctx: RigContext): void {
     const side = this.id === "nori" ? 1 : -1;
     const t = time + this.phase;
@@ -426,6 +428,8 @@ export class PandaRig {
     const asleep = twin.posture === "curl";
     let hop = 0;
     let quick = 11;
+    const dance =
+      twin.gesture === "duel" && !ctx.calm ? playBeat(twin.gestureT, this.id === "miso") : null;
 
     // --- walking and running ------------------------------------------
     const moving = standing ? clamp(twin.speed / 0.45) : 0;
@@ -720,6 +724,28 @@ export class PandaRig {
           T.armLX = -0.47 + 0.68 * reach;
           T.armLO = 0.69 + 0.23 * wind;
         }
+        if (dance) {
+          const { tuck, compress, arc, breath, watch, move } = dance;
+          const spin = move === "spin" || move === "leap";
+          T.hipY -= compress * 0.093 + 0.054 * watch;
+          T.headPitch += 0.36 * tuck - 0.19 * watch;
+          T.headYaw *= 1 - breath;
+          T.pitch += compress * 0.26 + 0.13 * watch + 0.21 * tuck;
+          T.legLX -= 0.93 * tuck + arc * (miso ? 0.22 : 0.59);
+          T.legRX -= 0.93 * tuck + arc * (miso ? 0.58 : 0.24);
+          T.legLO += 0.21 * arc;
+          T.legRO += 0.2 * arc;
+          x -= tuck * 0.32;
+          out += 0.59 * breath;
+          if (miso) {
+            T.armRO += 0.88 * breath;
+            T.armRX -= 0.8 * arc + 0.56 * watch;
+          } else {
+            T.armLO += 0.88 * breath;
+            T.armLX -= 0.8 * arc + 0.56 * watch;
+          }
+          if (spin) x += 0.44 * breath;
+        }
         quick = 26;
       }
       if (miso) {
@@ -744,7 +770,22 @@ export class PandaRig {
     if (Math.abs(this.groundY - ctx.ground) > 1.5) this.groundY = ctx.ground;
     const base = this.groundY + (ctx.surface - this.groundY) * wet;
     this.root.position.set(twin.x, base, twin.z);
-    this.root.rotation.y = twin.heading;
+    // Rotate about the tucked torso. Root translation keeps the centre of
+    // mass on a smooth arc instead of swinging the entire cub about its toes.
+    this.root.rotation.set(
+      dance?.pitch ?? 0,
+      twin.heading + (dance?.yaw ?? 0),
+      dance?.bank ?? 0,
+      "YXZ",
+    );
+    if (dance?.move) {
+      const pivot = 0.68;
+      this.pivotOffset.set(0, pivot, 0).applyQuaternion(this.root.quaternion);
+      this.root.position.sub(this.pivotOffset);
+      this.root.position.y += pivot + dance.lift;
+      this.root.position.x -= side * (0.19 * dance.arc + 0.12 * dance.breath);
+      this.root.position.z += side * 0.11 * dance.breath;
+    }
     this.pelvis.position.y = c.hipY + hop;
     this.pelvis.rotation.set(c.pitch, 0, c.roll);
     const b = 1 + breath * (asleep ? 0.028 : 0.016);
