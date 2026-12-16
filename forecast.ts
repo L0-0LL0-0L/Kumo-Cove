@@ -1,3 +1,4 @@
+// Each forecast samples the centre of its activity window on the island clock.
 /** Shared island time, tide, weather forecast and needs for the brothers. Pure. */
 import { tideAt, causewayOpen as routeOpen } from "./world";
 import { dayOf, formatHour, hourOf, isDusk, isNight } from "./clock";
