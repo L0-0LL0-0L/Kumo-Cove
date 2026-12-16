@@ -1,3 +1,4 @@
+// The first speaker alternates. Either brother can lead after the two proposals are compared.
 /** One round: Nori and Miso each get their own generation, and both decisions are used. */
 import {
   beatsForInterval,
