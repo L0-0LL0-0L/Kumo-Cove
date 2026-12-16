@@ -414,3 +414,13 @@ describe("One minute island worker", () => {
     expect(toPublicPayload({ ...row, interval_seconds: 300 }, 1400).source).toBe("waiting");
   });
 });
+
+it("keeps the treehouse in both brothers’ structured choices and in the shared replay", () => {
+  const a = turn("Miso", "treehouse");
+  expect(parseAgentOutput(JSON.stringify(a))).toEqual(a);
+  expect(JSON.stringify(buildOpenAiRequest("system", "user"))).toContain('"treehouse"');
+  expect(mergeBeats("miso", a, turn("Nori", "rest"))[0]).toMatchObject({
+    activity: "treehouse",
+    leader: "miso",
+  });
+});
