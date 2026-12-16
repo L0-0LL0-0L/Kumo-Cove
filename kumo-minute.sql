@@ -1,3 +1,4 @@
+-- The embedding reservation stays single-use when the worker changes from five minutes to one.
 -- Upgrade existing Kumo Cove v1.1 databases once before enabling a minute worker.
 -- Keeps the current cadence and enabled flag until both worker and clients are ready.
 BEGIN;
