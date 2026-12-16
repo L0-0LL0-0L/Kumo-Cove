@@ -3,6 +3,9 @@ export type TwinId = "nori" | "miso";
 export type Posture = "stand" | "sit" | "curl";
 export type Gesture =
   | "none"
+  | "climb"
+  | "join"
+  | "horizon"
   | "paddle"
   | "splash"
   | "wave"
@@ -80,8 +83,9 @@ export interface Orange {
   z: number;
 }
 
-export type Invitation = "explore" | "bottle" | "birds" | "duel";
+export type Invitation = "treehouse" | "explore" | "bottle" | "birds" | "duel";
 export type ActivityId =
+  | "treehouse"
   | "explore"
   | "bottle"
   | "duel"
