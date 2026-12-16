@@ -1,3 +1,4 @@
+// The same inline faces identify the brothers in the controls and the notebook.
 /** Small hand-drawn line icons and the brothers' faces. All original, all inline SVG. */
 import type { ReactNode, SVGProps } from "react";
 
