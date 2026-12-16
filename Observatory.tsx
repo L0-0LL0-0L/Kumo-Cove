@@ -1,3 +1,4 @@
+// The shared record trails the last plan until the worker can record what actually happened.
 import { useState } from "react";
 import { MoonStar, Sprout, Tent, Footprints, NotebookPen, Check, Waves } from "lucide-react";
 import type { Island } from "./island";
