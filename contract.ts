@@ -1,3 +1,4 @@
+// Select a plan length from its stored interval so an earlier five-part plan can finish safely.
 /** Shared, client-safe contract for the Bellwake brothers: enums, line rules and the public payload. */
 import { parseLife, type Life } from "./life";
 import { z } from "zod";
