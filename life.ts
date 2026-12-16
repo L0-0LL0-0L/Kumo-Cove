@@ -1,3 +1,4 @@
+// Practice and reflection update from witnessed events, including when the viewer returns later.
 /** Only witnessed events enter the record. Plans and time spent away are not evidence. */
 import { emptyFinds, readFinds, type Finds } from "./exploration";
 import { freshMind, readMind, type Mind } from "./temperament";
