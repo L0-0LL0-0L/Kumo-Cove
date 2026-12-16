@@ -1,6 +1,15 @@
 // The shared record trails the last plan until the worker can record what actually happened.
 import { useState } from "react";
-import { MoonStar, Sprout, Tent, Footprints, NotebookPen, Check, Waves } from "lucide-react";
+import {
+  MoonStar,
+  Sprout,
+  TreePine,
+  Tent,
+  Footprints,
+  NotebookPen,
+  Check,
+  Waves,
+} from "lucide-react";
 import type { Island } from "./island";
 import { formatHour } from "./clock";
 import {
@@ -9,6 +18,7 @@ import {
   brothers,
   dream,
   facts,
+  nextAddition,
   ready,
   talents,
   type Life,
@@ -125,6 +135,9 @@ function Home({ life: l }: { life: Life }) {
       <p className="ko-project">
         <Sprout /> <b>Bamboo · {c.shoots}/3</b>
         {c.shoots === 3 ? "Planted" : ready(c, "plant") ? "Ready to grow" : "1 cutting + 1 cup"}
+      </p>
+      <p className="ko-project">
+        <TreePine /> <b>Treehouse · {l.treehouse.days}</b> Up next, {nextAddition(l.treehouse.days)}
       </p>
     </section>
   );
