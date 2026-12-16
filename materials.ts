@@ -1,3 +1,4 @@
+// Shared uniforms keep the tide and scene lighting consistent across the island.
 /** Shared matte, flat-shaded materials. Foliage sways in the vertex shader, driven by one wind uniform set. */
 import * as THREE from "three";
 
