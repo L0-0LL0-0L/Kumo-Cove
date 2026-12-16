@@ -1,3 +1,4 @@
+// The tests walk the route so a planned visit alone cannot award jewellery.
 import { describe, it, expect } from "vitest";
 import { Simulation } from "./sim";
 import { dist } from "./mathx";
