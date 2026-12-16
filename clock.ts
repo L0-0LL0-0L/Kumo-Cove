@@ -1,3 +1,4 @@
+// Use island time for daylight and routine checks, regardless of the viewer’s local time zone.
 /** World clock: one island day lasts twelve real minutes. */
 export const DAY_SECONDS = 720;
 export const START_HOUR = 10.5;
