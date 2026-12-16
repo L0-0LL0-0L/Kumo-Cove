@@ -1,3 +1,4 @@
+// A duplicated trigger must leave one committed round even if many visitors watch it.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
