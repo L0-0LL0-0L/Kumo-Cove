@@ -9,7 +9,7 @@ import type { Island } from "./island";
 
 import { DiscoveryCard } from "./Discoveries";
 import type { Mind, Want } from "./temperament";
-import { TreePine, Bird, Sprout, Telescope, Compass, Mail } from "lucide-react";
+import { Anchor, TreePine, Bird, Sprout, Telescope, Compass, Mail } from "lucide-react";
 import { TalkBubble } from "./Talk";
 import { Journal, type JournalTab } from "./Journal";
 import {
@@ -112,6 +112,7 @@ export function Hud({ island }: { island: Island }) {
         if (!open && !hidden) island.recenter();
       }
       if (e.metaKey || e.altKey || e.ctrlKey || e.repeat || open) return;
+      if (e.key.toLowerCase() === "r") island.play("salvage");
       if (e.key.toLowerCase() === "t") island.play("treehouse");
       if (e.key.toLowerCase() === "s") swim();
       if (e.key.toLowerCase() === "o") {
@@ -297,6 +298,7 @@ export function Hud({ island }: { island: Island }) {
                       island.sim.perch === "off" ? "Visit the treehouse" : "Climb down",
                       TreePine,
                     ],
+                    ["salvage", "Search for ship parts", Anchor],
                     ["birds", "Call the bluebirds", Bird],
                     ["duel", "Bamboo duel", Sprout],
                     ["explore", "Find treasure", Compass],
@@ -319,9 +321,9 @@ export function Hud({ island }: { island: Island }) {
                       strokeWidth={2.5}
                     />
                     {label}
-                    {id === "treehouse" && (
+                    {(id === "treehouse" || id === "salvage") && (
                       <kbd className="ml-auto rounded-lg border border-ink/25 px-1.5 text-xs">
-                        T
+                        {id === "salvage" ? "R" : "T"}
                       </kbd>
                     )}
                   </button>
@@ -554,6 +556,7 @@ export function Hud({ island }: { island: Island }) {
 }
 
 const wishLabel: Record<Want, string> = {
+  salvage: "a useful find for the wreck",
   treehouse: "a little time above the waves",
   interlude: "a little time to himself",
   explore: "a walk over the ridge",
