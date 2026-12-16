@@ -328,7 +328,7 @@ export function buildFlora(f: FloraBuilders): void {
 
   // Palms: a leaning one that frames the opening shot, a sun-side one for dappled shade, groves behind the camp.
   palm(f, rand, -6.6, -2.0, 3.6, -0.9, 4.5, 11);
-  palm(f, rand, 6.4, 9.4, -3.4, -3.6, 6.6, 10);
+  palm(f, rand, 5.2, 8.8, 0.6, -2.2, 6.8, 10);
   const grove: [number, number, number, number, number][] = [
     [-7.6, -11.6, 0.9, 0.6, 6.4],
     [-5.0, -13.2, -0.5, 1.2, 7.4],
@@ -339,7 +339,7 @@ export function buildFlora(f: FloraBuilders): void {
     [-9.8, -8.6, -0.9, 0.9, 7.0],
     [-11.5, -3.4, -1.2, 1.2, 6.2],
     [-10.6, 2.2, 0.6, 1.4, 5.6],
-    [-7.4, 5.6, 1.4, 1.5, 5.0],
+    [-7.8, 4.9, -1.5, 0.5, 5.4],
     [-13.5, -14.5, 0.5, 0.5, 8.0],
     [-17, -8, -0.8, 0.4, 8.4],
     [-15.5, 1.5, 0.3, 1.0, 7.4],
@@ -352,7 +352,7 @@ export function buildFlora(f: FloraBuilders): void {
     [-22, -2, -0.4, 0.8, 8.2],
     [-18, 9, 0.5, 1.2, 7.0],
     [-11, 12, 1.0, 1.4, 6.0],
-    [-4.5, 14, 1.6, 0.8, 5.4],
+    [-4.5, 16.8, 2.65, 2.2, 5.5],
     [-9, 20, 1.2, 1.0, 6.4],
     [-17, -30, 0.5, -0.8, 7.0],
     [-26, 12, -0.5, 0.9, 8.0],
