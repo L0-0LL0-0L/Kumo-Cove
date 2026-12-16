@@ -113,6 +113,16 @@ export const wreckWalkDistance = (x: number, z: number): number => pathDistance(
 
 export const CAUSEWAY_TOP = -0.09;
 
+/** A dry workbench with its open face towards the beach. */
+export const YARD: P2 = [4.5, -12.85];
+export const STRAND: readonly P2[] = [
+  [4.15, -3.52],
+  [4.35, 1.62],
+  [3.68, 4.65],
+];
+export const cubbyX = (part: number) => (Math.floor(part / 3) - 1.5) * 0.81;
+export const yardSpot = (offset: number, out = 0.93): P2 => [YARD[0] + offset, YARD[1] + out];
+
 /** Ground height in world units; sea level rests at 0 and the tide moves around it. */
 export function heightAt(x: number, z: number): number {
   const s = inland(x, z);
@@ -132,6 +142,9 @@ export function heightAt(x: number, z: number): number {
   // The camp sits on a levelled shelf of sand.
   const campW = smoothstep(6.2, 3.4, Math.hypot(x - CAMP[0], z - CAMP[1]));
   h = lerp(h, 1.1, campW);
+  // A shelf of packed sand above the spring tides, blended into the headland.
+  const shelf = Math.max(Math.abs(x - YARD[0]) * 0.83, Math.abs(z - YARD[1] - 0.35));
+  h = lerp(h, 0.78, smoothstep(2.36, 1.37, shelf));
   // Tidal causeway and the islet under the two arches.
   if (s < 3) {
     const d = causewayDistance(x, z);
@@ -252,6 +265,7 @@ export interface Obstacle {
 }
 /** Things to walk around rather than through. */
 export const OBSTACLES: readonly Obstacle[] = [
+  ...[-1.2, 0, 1.2].map((dx) => ({ x: YARD[0] + dx, z: YARD[1] - 0.1, r: 0.53 })),
   { x: treePoint(-1.72, 0.1)[0], z: treePoint(-1.72, 0.1)[1], r: 0.43 },
   { x: FIRE[0], z: FIRE[1], r: 0.62 },
   { x: BELL[0], z: BELL[1], r: 0.3 },
