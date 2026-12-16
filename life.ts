@@ -1,5 +1,6 @@
 // Practice and reflection update from witnessed events, including when the viewer returns later.
 /** Only witnessed events enter the record. Plans and time spent away are not evidence. */
+import { emptyYard, readYard, PARTS, landings, type Yard } from "./salvage";
 import { emptyFinds, readFinds, type Finds } from "./exploration";
 import { freshMind, readMind, type Mind } from "./temperament";
 import { formatHour } from "./clock";
@@ -19,6 +20,7 @@ export const talents = {
   tag: "Tracking",
   explore: "Wayfinding",
   bottle: "Letter keeping",
+  salvage: "Ship repair",
   treehouse: "Joinery",
   duel: "Bamboo rhythm",
   birds: "Bird tracking",
@@ -39,6 +41,7 @@ export const facts = {
   tag: "Chased one another across the sand",
   explore: "Explored the island together",
   bottle: "Read a handwritten note from a sea bottle",
+  salvage: "Brought a find ashore for the wreck",
   treehouse: "Made another improvement to the treehouse",
   horizon: "Sat together watching the sea from the Quiet Branch",
   duel: "Played two captains with bamboo sticks",
@@ -55,6 +58,8 @@ export type Works = "patch" | "plant";
 export type Episode = {
   id: number;
   kind: Experience;
+  part?: number;
+  wave?: number;
   day: number;
   hour: number;
   who: TwinId;
@@ -105,6 +110,7 @@ export function nextAddition(days: number): string {
   return additions[days] ?? upkeep[(days - additions.length) % upkeep.length]!;
 }
 export interface Life {
+  yard: Yard;
   treehouse: Treehouse;
   v: 1;
   count: number;
@@ -129,6 +135,7 @@ export function freshLife(): Life {
   return {
     v: 1,
     count: 0,
+    yard: emptyYard(),
     treehouse: { days: 0, lastDay: -1 },
     finds: emptyFinds(),
     camp: { cuttings: 0, fibre: 0, water: 0, brace: false, shoots: 0 },
@@ -152,6 +159,7 @@ export function ready(c: Camp, task: Works) {
 export const advice: Record<Skill, string> = {
   explore: "Follow the ridge to the far shore.",
   bottle: "Watch for a green bottle in the surf.",
+  salvage: "Look along the tide line for something that might mend our ship.",
   treehouse: "Add something to our treehouse, then watch the sea together.",
   duel: "Try the bell song with two bamboo sticks.",
   birds: "Watch for blue wings above the sand.",
@@ -193,6 +201,23 @@ export function witness(l: Life, e: Omit<Episode, "id">): Episode | null {
   const k = e.kind,
     c = l.camp;
   if ((k === "plant" || k === "patch") && !ready(c, k)) return null;
+  if (k === "salvage") {
+    const { part, wave } = e;
+    if (
+      part === undefined ||
+      wave === undefined ||
+      !Number.isSafeInteger(wave) ||
+      wave < 0 ||
+      wave > 1e9 ||
+      !landings(wave).some((f) => f.part === part) ||
+      l.yard[part]! >= wave ||
+      e.weather === "rain" ||
+      e.hour < 5.65 ||
+      e.hour >= 19.7
+    )
+      return null;
+    l.yard[part] = wave;
+  }
   if (k === "treehouse") {
     if (e.day <= l.treehouse.lastDay || e.weather === "rain" || e.hour < 5.65 || e.hour >= 19.7)
       return null;
@@ -240,7 +265,9 @@ export function witness(l: Life, e: Omit<Episode, "id">): Episode | null {
         "plant",
         "birds",
       ].includes(k);
-      const helping = ["treehouse", "rain", "bell", "bamboo", "patch", "fire"].includes(k);
+      const helping = ["salvage", "treehouse", "rain", "bell", "bamboo", "patch", "fire"].includes(
+        k,
+      );
       if (first || times % 4 === 1) p.confidence = shift(p.confidence, led ? 2 : 1);
       if (exploring && (first || led)) p.curiosity = shift(p.curiosity, first ? 2 : 1);
       if (helping && (first || led)) p.care = shift(p.care, first ? 2 : 1);
@@ -330,6 +357,10 @@ const nursery: Record<Experience, [string, string]> = {
     "The ink survived the crossing. I read the note twice to my brother.",
     "Someone beyond the arches sent words all the way to us.",
   ],
+  salvage: [
+    "I traced the shape of the ship in the sand. Miso added a bunk beside mine.",
+    "I drew two little paw prints on our sail. That’s how they’ll know it’s us.",
+  ],
   treehouse: [
     "I held the piece still while Miso tied our knot.",
     "Nori leaves room for my paws beside his.",
@@ -372,6 +403,12 @@ export function personal(e: Episode, who: TwinId) {
     (e.low ? "low tide" : "higher water") +
     ". " +
     facts[e.kind] +
+    (e.kind === "salvage" && e.part !== undefined
+      ? ". " +
+        PARTS[e.part]![0] +
+        ". Our idea is to " +
+        PARTS[e.part]![1].slice(0, -1).toLowerCase()
+      : "") +
     ". " +
     (who === e.who ? "I led." : "My brother led.") +
     " " +
@@ -406,6 +443,9 @@ export function parseLife(raw: unknown): Life | null {
     const finds = readFinds(x.finds);
     if (!finds) return null;
     l.finds = finds;
+    const yard = readYard(x.yard);
+    if (!yard) return null;
+    l.yard = yard;
     // Existing v1 journals predate the house.
     if (x.treehouse !== undefined) {
       const { days, lastDay } = x.treehouse;
@@ -435,7 +475,7 @@ export function parseLife(raw: unknown): Life | null {
         l[who].practice[k] = n;
       }
     }
-    for (const { id, kind, day, hour, who, weather, low, decision } of x.events) {
+    for (const { id, kind, day, hour, who, weather, low, decision, part, wave } of x.events) {
       if (
         !integer(id, l.count) ||
         !isExperience(kind) ||
@@ -449,7 +489,26 @@ export function parseLife(raw: unknown): Life | null {
         typeof decision !== "boolean"
       )
         return null;
-      l.events.push({ id, kind, day, hour, who, weather, low, decision });
+      if (
+        kind === "salvage" &&
+        (part === undefined ||
+          wave === undefined ||
+          !integer(wave) ||
+          !landings(wave).some((f) => f.part === part) ||
+          l.yard[part]! < wave)
+      )
+        return null;
+      l.events.push({
+        id,
+        kind,
+        day,
+        hour,
+        who,
+        weather,
+        low,
+        decision,
+        ...(kind === "salvage" ? { part, wave } : {}),
+      });
     }
     for (const { day, kind, focus, evidence, who } of x.nights) {
       if (
