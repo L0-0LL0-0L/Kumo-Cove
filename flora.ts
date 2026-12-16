@@ -1,3 +1,4 @@
+// Keep the crossing readable on both the outward walk and the return to camp.
 /** Everything that grows or lies on Bellwake: palms, bamboo, leaves, grass, flowers, rocks, the arches and beach finds. */
 import * as THREE from "three";
 
