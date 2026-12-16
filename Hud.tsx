@@ -1,3 +1,4 @@
+// The name buttons explain the local simulation. The shared history lives in the Observatory.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { TIME_PRESETS, formatHour, isNight, type TimePreset } from "./clock";
