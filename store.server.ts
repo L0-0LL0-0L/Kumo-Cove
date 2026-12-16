@@ -1,3 +1,4 @@
+// Read the stored interval alongside the plan so older rounds keep their original length.
 import { beatsForInterval } from "./contract";
 /** Private storage for rounds, slots and each brother's memory. Server only, service role. */
 import { z } from "zod";
