@@ -1,3 +1,4 @@
+// Public reads can only return the latest stored round. Scheduled work lives in job.server.ts.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { readIsland } from "./database.server";
