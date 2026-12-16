@@ -1,3 +1,5 @@
+// Tip trails follow the grip in world space. They fade by elapsed time across different frame
+// rates.
 /** One continuous mesh for each stem, from the grove to the twins' paws and finally the sand. */
 import * as THREE from "three";
 import { clamp, smoothstep } from "./mathx";
@@ -30,6 +32,75 @@ function sprig(index: number) {
     });
   }
   return b.build();
+}
+/** A short strip of colour follows the real bamboo tip through a flourish.
+ * The sample times control the length even on low frame rate displays. */
+function ribbon(group: THREE.Group, color: number) {
+  const n = 18;
+  const geom = new THREE.BufferGeometry(),
+    pos = new THREE.BufferAttribute(new Float32Array(n * 6), 3);
+  pos.setUsage(THREE.DynamicDrawUsage);
+  geom.setAttribute("position", pos);
+  const indices: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const a = i * 2;
+    indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  geom.setIndex(indices);
+  const material = new THREE.MeshBasicMaterial({
+    color,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.48,
+    depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(geom, material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4;
+  mesh.visible = false;
+  group.add(mesh);
+  const trail = Array.from({ length: n }, () => ({ time: -10, tip: V(0, 0, 0), axis: V(0, 0, 0) }));
+  let head = 0,
+    last = -5;
+  return {
+    update(time: number, paw: THREE.Vector3, axis: THREE.Vector3, power: number) {
+      if (power <= 0.015) {
+        if (mesh.visible) for (const x of trail) x.time = -10;
+        mesh.visible = false;
+        last = -5;
+        return;
+      }
+      if (time - last < 0.009) return;
+      last = time;
+      const q = trail[head++ % n]!;
+      q.time = time;
+      q.tip.copy(paw).addScaledVector(axis, 0.82);
+      q.axis.copy(axis);
+      let count = 0;
+      for (let i = 0; i < n; i++) {
+        const h = trail[(head + n - 1 - i) % n]!,
+          age = time - h.time;
+        if (age < 0 || age > 0.174) break;
+        const width = 0.146 * power * (1 - age / 0.174);
+        pos.setXYZ(i * 2, h.tip.x, h.tip.y, h.tip.z);
+        pos.setXYZ(
+          i * 2 + 1,
+          h.tip.x - h.axis.x * width,
+          h.tip.y - h.axis.y * width,
+          h.tip.z - h.axis.z * width,
+        );
+        count++;
+      }
+      material.opacity = 0.49 * power;
+      mesh.visible = count >= 2;
+      geom.setDrawRange(0, Math.max(0, (count - 1) * 6));
+      pos.needsUpdate = true;
+    },
+    dispose() {
+      geom.dispose();
+      material.dispose();
+    },
+  };
 }
 export function createCaptains(mats: Materials) {
   const group = new THREE.Group();
@@ -64,6 +135,9 @@ export function createCaptains(mats: Materials) {
   const notes = new THREE.Mesh(flash.build(), light);
   notes.name = "Bamboo chime";
   group.add(notes);
+  const trails = [ribbon(group, 0x60fce8), ribbon(group, 0xffc454)];
+  const bodyTurn = new THREE.Quaternion(),
+    facing = new THREE.Quaternion();
   const meet = V(0, 0, 0),
     dir = V(0, 0, 0),
     aim = V(0, 0, 0),
@@ -79,9 +153,9 @@ export function createCaptains(mats: Materials) {
       if (phase === "taps") {
         const beat = playBeat(t, false);
         meet.copy(a).lerp(b, 0.5);
-        meet.y += [0.494, 0.425, 0.54, 0.412, 0.492, 0.456][beat.i]!;
+        meet.y += [0.46, 0.26, 0.598, 0.34, 0.555, 0.43][beat.i]!;
         meet.x += beat.i % 2 === 0 ? -0.012 : 0.025;
-        meet.z += 0.04;
+        meet.z += [0.035, 0.195, -0.07, 0.14, 0.028, 0.09][beat.i]!;
         // Leave a little stem beyond the contact even on uneven ground.
         for (const grip of [a, b]) {
           const horizontal = (grip.x - meet.x) ** 2 + (grip.z - meet.z) ** 2;
@@ -126,6 +200,20 @@ export function createCaptains(mats: Materials) {
                 0.09 + 0.17 * beat.wind,
               )
               .normalize();
+            if (beat.move && !calm) {
+              // Hold a short leafy stem beside the rotating body.
+              facing.setFromAxisAngle(up, -h);
+              bodyTurn.copy((i ? m : n).root.quaternion).multiply(facing);
+              aim
+                .set(sign * (0.35 + 0.29 * beat.arc), 0.24 + 0.31 * beat.watch, 0.93)
+                .normalize()
+                .applyQuaternion(bodyTurn);
+              dir.lerp(aim, Math.min(1, beat.breath * 1.85)).normalize();
+            } else if (beat.watch && !calm) {
+              dir.z += beat.watch * 0.56;
+              dir.x -= sign * beat.watch * 0.41;
+              dir.normalize();
+            }
             aim.copy(meet).sub(paw).normalize();
             dir.lerp(aim, beat.reach).normalize();
           } else if (phase === "lower" || phase === "bow") {
@@ -161,6 +249,10 @@ export function createCaptains(mats: Materials) {
             s.base.quaternion.setFromUnitVectors(up, aim.normalize());
           }
         }
+        if (phase === "taps" && who.carry === "stick" && !calm) {
+          const beat = playBeat(t, i === 1);
+          trails[i]!.update(t, paw, dir, Math.min(1, beat.breath * 1.65 + beat.reach * 0.69));
+        } else trails[i]!.update(t, paw, dir, 0);
         mesh.quaternion.setFromUnitVectors(up, dir);
       }
     },
@@ -169,6 +261,7 @@ export function createCaptains(mats: Materials) {
         s.mesh.geometry.dispose();
         s.base.geometry.dispose();
       }
+      for (const strip of trails) strip.dispose();
       notes.geometry.dispose();
       light.dispose();
     },
