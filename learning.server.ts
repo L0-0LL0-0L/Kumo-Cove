@@ -2,6 +2,7 @@
 import { beatsForInterval } from "./contract";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "./database-types";
+import { yardSenses } from "./salvage";
 import { JEWELS, LETTERS } from "./exploration";
 import { Simulation } from "./sim";
 import {
@@ -55,7 +56,7 @@ const themes = [
   /treehouse|ladder|joinery|rope|tent|sail|patch|roof|brace|fibre|mend|knot|shelter/,
   /bamboo|breakfast|shoot|food|hungr|meal|cutting|gather/,
   /garden|plant|soil|root|grow|sprout|seed/,
-  /ship|wreck|fish|bow|lookout|hull/,
+  /ship|wreck|fish|bow|lookout|hull|salvage|someday yard|rudder|rigging|tiller/,
   /arch|tide|cross|stone|causeway|path|ford/,
   /horizon|quiet branch|sunset|dusk|fire|warm|cold|ember|chill/,
   /sleep|dream|night|bed|tired|nap|rest/,
@@ -201,6 +202,7 @@ function context(l: Life, who: Brother, now: number, goal: string) {
       : "unexplored far beaches",
     l.finds.worn[who] >= 0 ? "wearing " + JEWELS[l.finds.worn[who]]![0] : "",
     l.finds.notes.length ? "last bottle read " + LETTERS[l.finds.notes.at(-1)!]![1] : "",
+    yardSenses(l.yard, now, who),
     "Quiet Branch treehouse, " +
       l.treehouse.days +
       " improvements. " +
