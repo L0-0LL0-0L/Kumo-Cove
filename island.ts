@@ -1,5 +1,6 @@
 // Manual invitations affect this device. They never schedule a paid turn.
 /** Ties the simulation, renderer, sound and local save together, and exposes a small store for the HUD. */
+import { YARD } from "./world";
 import { mapPoint } from "./exploration";
 import type { P2 } from "./mathx";
 import type { Invitation } from "./types";
@@ -79,7 +80,9 @@ export class Island {
     let save: ReturnType<typeof loadSave> = null;
     try {
       save = loadSave(window.localStorage);
-    } catch {}
+    } catch {
+      // With device storage disabled, the shared island can still supply its inventory.
+    }
     if (save) this.sim.restore(save);
     const params = new URLSearchParams(window.location.search);
     const time = params.get("time");
@@ -89,7 +92,9 @@ export class Island {
       this.sim.setWeather(weather);
     this.reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     this.state = this.read();
-    if (params.get("treehouse") === "1") this.play("treehouse");
+    if (params.get("yard") === "1") this.play("salvage", YARD);
+    else if (params.get("salvage") === "1") this.play("salvage");
+    else if (params.get("treehouse") === "1") this.play("treehouse");
     else if (params.get("swim") === "1") this.swim(!this.sim.safeToSwim);
     else if (params.get("explore") === "1") this.play("explore");
     else if (params.get("bottle") === "1") this.play("bottle");
@@ -166,7 +171,9 @@ export class Island {
     this.talk.tick();
     if (
       this.sim.events.some(
-        (e) => e.type === "discovery" || (e.type === "memory" && this.sim.perch !== "off"),
+        (e) =>
+          e.type === "discovery" ||
+          (e.type === "memory" && (this.sim.perch !== "off" || this.sim.haul.phase !== "off")),
       )
     )
       this.save();
@@ -193,7 +200,9 @@ export class Island {
   private save(): void {
     try {
       writeSave(window.localStorage, this.sim.serialize());
-    } catch {}
+    } catch {
+      // A blocked storage getter leaves this visit's journal in memory.
+    }
   }
 
   private read(): HudState {
