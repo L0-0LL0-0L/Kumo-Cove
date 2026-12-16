@@ -1,3 +1,4 @@
+// The wish for company changes more quickly than the brothers’ bond.
 /** An individual perception and action policy. The model suggests plans, this
  * policy responds to events between hosted turns, including without a network. */
 import { clamp, damp, dist } from "./mathx";
