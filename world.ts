@@ -1,3 +1,4 @@
+// The swimming bounds share the same coordinates as the floor of the blue pool.
 /**
  * Bellwake Island geography: the single source of truth for where things are.
  * Pure math, shared by the simulation (where to walk) and the renderer (what to draw).
