@@ -1,3 +1,4 @@
+// Camera hints and sound cues read the same simulation frame as the animated rigs.
 /** The Three.js renderer for Bellwake Island. It draws the simulation; it never decides anything. */
 import * as THREE from "three";
 
@@ -476,6 +477,7 @@ export class Engine {
 
     for (const ev of sim.events.splice(0)) {
       if (ev.type === "discovery") this.ambience.discovery(ev.kind);
+      if (ev.type === "swish") this.ambience.swish(ev.index);
       if (ev.type === "wood") this.ambience.wood(ev.sound, ev.index);
       if (ev.type === "chirp") this.ambience.chirp(ev.call);
       if (ev.type === "splash") this.ambience.splash();
@@ -513,6 +515,12 @@ export class Engine {
     const inTent = sheltered(sim.nori.x, sim.nori.z) && sheltered(sim.miso.x, sim.miso.z);
     const swimming = sim.activity === "swim" ? smoothstep(3, 6.55, this.mid.x) : 0;
     this.rig.swimming = swimming;
+    this.rig.acrobatics = damp(
+      this.rig.acrobatics,
+      !this.calm && (sim.gamePhase === "taps" || sim.gamePhase === "bow") ? 1 : 0,
+      4.45,
+      dt,
+    );
     if (swimming > 0) this.mid.y = Math.max(this.mid.y, this.tide);
     this.rig.hintAz =
       swimming > 0
@@ -523,6 +531,8 @@ export class Engine {
             ? -Math.PI / 2
             : null;
     if (sim.gamePhase === "grove" && this.mid.z < -5.5) this.rig.hintAz = 0.49;
+    if (this.rig.acrobatics > 0.05)
+      this.rig.hintAz = this.calm ? 0 : 0.095 * Math.sin(sim.gameTime * 1.18);
     const j = sim.journey;
     const far = Math.hypot(this.mid.x, this.mid.z) > 12;
     this.rig.hike = damp(
@@ -543,6 +553,7 @@ export class Engine {
     if (j.busy && j.phase !== "home" && arrival > 0) this.rig.hintAz = j.az * arrival;
     this.rig.inspect = damp(this.rig.inspect, j.busy && !j.walking ? 1 : 0, 3.7, dt);
     let span = lateral * 0.85 + depth * 0.25;
+    span += this.rig.acrobatics * 2.86;
     const flock = sim.flock;
     const watching = sim.activity === "birds" && flock.visible;
     this.rig.birds = damp(this.rig.birds, watching ? 1 : 0, 3.9, dt);
