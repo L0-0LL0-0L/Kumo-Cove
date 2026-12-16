@@ -1,3 +1,4 @@
+// Save only this device’s visit. A browser save has no authority over the hosted worker.
 /** Local persistence for world time, needs and memories. Browser-only callers. */
 import { SAVE_VERSION, type SaveData } from "./sim";
 
