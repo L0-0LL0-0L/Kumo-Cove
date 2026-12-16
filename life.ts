@@ -19,6 +19,7 @@ export const talents = {
   tag: "Tracking",
   explore: "Wayfinding",
   bottle: "Letter keeping",
+  treehouse: "Joinery",
   duel: "Bamboo rhythm",
   birds: "Bird tracking",
   patch: "Sail mending",
@@ -38,6 +39,8 @@ export const facts = {
   tag: "Chased one another across the sand",
   explore: "Explored the island together",
   bottle: "Read a handwritten note from a sea bottle",
+  treehouse: "Made another improvement to the treehouse",
+  horizon: "Sat together watching the sea from the Quiet Branch",
   duel: "Played two captains with bamboo sticks",
   birds: "Chased three bluebirds until they flew away",
   patch: "Fastened a bamboo brace to the tent",
@@ -75,7 +78,34 @@ export interface Camp {
   brace: boolean;
   shoots: number;
 }
+/** A count and a day stamp survive the rolling event window. Nothing accrues
+ * merely by refreshing the page, advancing the clock or proposing a task. */
+export type Treehouse = { days: number; lastDay: number };
+export const additions = [
+  "two woven cushions",
+  "a knotted handrail",
+  "a striped sailcloth roof",
+  "a pair of lanterns",
+  "a flower box",
+  "a string of shell chimes",
+  "the brothers’ pennants",
+  "a little brass telescope",
+  "a patchwork rug",
+  "a shelf of sea glass",
+  "a trailing moonvine",
+  "a strand of starlight",
+] as const;
+const upkeep = [
+  "a painted driftwood tile",
+  "a new patch for the quilt",
+  "a strand of coloured shells",
+  "a flowering cutting",
+] as const;
+export function nextAddition(days: number): string {
+  return additions[days] ?? upkeep[(days - additions.length) % upkeep.length]!;
+}
 export interface Life {
+  treehouse: Treehouse;
   v: 1;
   count: number;
   camp: Camp;
@@ -99,6 +129,7 @@ export function freshLife(): Life {
   return {
     v: 1,
     count: 0,
+    treehouse: { days: 0, lastDay: -1 },
     finds: emptyFinds(),
     camp: { cuttings: 0, fibre: 0, water: 0, brace: false, shoots: 0 },
     nori: cub("nori", 43, 48, 76),
@@ -121,6 +152,7 @@ export function ready(c: Camp, task: Works) {
 export const advice: Record<Skill, string> = {
   explore: "Follow the ridge to the far shore.",
   bottle: "Watch for a green bottle in the surf.",
+  treehouse: "Add something to our treehouse, then watch the sea together.",
   duel: "Try the bell song with two bamboo sticks.",
   birds: "Watch for blue wings above the sand.",
   patch: "Bind the loose sail with a cutting and some fibre.",
@@ -161,6 +193,11 @@ export function witness(l: Life, e: Omit<Episode, "id">): Episode | null {
   const k = e.kind,
     c = l.camp;
   if ((k === "plant" || k === "patch") && !ready(c, k)) return null;
+  if (k === "treehouse") {
+    if (e.day <= l.treehouse.lastDay || e.weather === "rain" || e.hour < 5.65 || e.hour >= 19.7)
+      return null;
+    l.treehouse = { days: l.treehouse.days + 1, lastDay: e.day };
+  }
   if (k === "bamboo") c.cuttings = Math.min(5, c.cuttings + 1);
   if (k === "comb") c.fibre = Math.min(5, c.fibre + 1);
   if (k === "rain") c.water = Math.min(5, c.water + 1);
@@ -203,7 +240,7 @@ export function witness(l: Life, e: Omit<Episode, "id">): Episode | null {
         "plant",
         "birds",
       ].includes(k);
-      const helping = ["rain", "bell", "bamboo", "patch", "fire"].includes(k);
+      const helping = ["treehouse", "rain", "bell", "bamboo", "patch", "fire"].includes(k);
       if (first || times % 4 === 1) p.confidence = shift(p.confidence, led ? 2 : 1);
       if (exploring && (first || led)) p.curiosity = shift(p.curiosity, first ? 2 : 1);
       if (helping && (first || led)) p.care = shift(p.care, first ? 2 : 1);
@@ -293,6 +330,14 @@ const nursery: Record<Experience, [string, string]> = {
     "The ink survived the crossing. I read the note twice to my brother.",
     "Someone beyond the arches sent words all the way to us.",
   ],
+  treehouse: [
+    "I held the piece still while Miso tied our knot.",
+    "Nori leaves room for my paws beside his.",
+  ],
+  horizon: [
+    "I used to watch the sea for a boat. Today I watched it change colour.",
+    "For once, I didn’t need to say anything. My brother was there.",
+  ],
   duel: [
     "Miso tapped out the two notes of the bell. I knew them straight away.",
     "I was captain of the whole cove until Nori made me laugh.",
@@ -361,6 +406,19 @@ export function parseLife(raw: unknown): Life | null {
     const finds = readFinds(x.finds);
     if (!finds) return null;
     l.finds = finds;
+    // Existing v1 journals predate the house.
+    if (x.treehouse !== undefined) {
+      const { days, lastDay } = x.treehouse;
+      if (
+        !integer(days) ||
+        !Number.isSafeInteger(lastDay) ||
+        !integer(lastDay + 1) ||
+        days > lastDay + 1 ||
+        (days === 0) !== (lastDay === -1)
+      )
+        return null;
+      l.treehouse = { days, lastDay };
+    }
     l.count = x.count;
     l.lastNight = x.lastNight;
     l.nightsLived = x.nightsLived;
