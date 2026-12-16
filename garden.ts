@@ -1,3 +1,4 @@
+// The garden reflects completed work from the saved camp inventory.
 /** The camp changes only after both brothers finish the work. */
 import * as THREE from "three";
 import type { Camp } from "./life";
