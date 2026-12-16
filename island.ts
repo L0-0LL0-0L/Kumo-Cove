@@ -89,7 +89,8 @@ export class Island {
       this.sim.setWeather(weather);
     this.reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     this.state = this.read();
-    if (params.get("swim") === "1") this.swim(!this.sim.safeToSwim);
+    if (params.get("treehouse") === "1") this.play("treehouse");
+    else if (params.get("swim") === "1") this.swim(!this.sim.safeToSwim);
     else if (params.get("explore") === "1") this.play("explore");
     else if (params.get("bottle") === "1") this.play("bottle");
     else if (params.get("duel") === "1") this.play("duel");
@@ -142,9 +143,12 @@ export class Island {
   private advance(dt: number): void {
     if (document.hidden) return;
     if (this.playAfterSun) {
-      if (this.sim.weatherChoice !== "clear" || this.sim.timeChoice !== "noon")
+      if (
+        this.sim.weatherChoice !== "clear" ||
+        (this.playAfterSun !== "treehouse" && this.sim.timeChoice !== "noon")
+      )
         this.playAfterSun = null;
-      else if (this.sim.playWeather) {
+      else if (this.playAfterSun === "treehouse" ? this.sim.dryTree : this.sim.playWeather) {
         this.sim.requestGame(this.playAfterSun, this.placeAfterSun);
         this.playAfterSun = null;
       }
@@ -160,7 +164,12 @@ export class Island {
     this.talk.tick();
     for (let left = dt; left > 0.000001; left -= 1 / 40) this.sim.step(Math.min(left, 1 / 40));
     this.talk.tick();
-    if (this.sim.events.some((e) => e.type === "discovery")) this.save();
+    if (
+      this.sim.events.some(
+        (e) => e.type === "discovery" || (e.type === "memory" && this.sim.perch !== "off"),
+      )
+    )
+      this.save();
     this.engine?.frame(dt);
     if (!this.engine) this.sim.events.length = 0;
     this.sinceEmit += dt;
@@ -235,10 +244,11 @@ export class Island {
     this.placeAfterSun = point ? mapPoint(...point) : undefined;
     this.waitingSun = false;
     this.playAfterSun = null;
-    if (this.sim.playWeather) this.sim.requestGame(id, this.placeAfterSun);
+    if (id === "treehouse" ? this.sim.dryTree || this.sim.perch !== "off" : this.sim.playWeather)
+      this.sim.requestGame(id, this.placeAfterSun);
     else {
       this.sim.setWeather("clear");
-      this.sim.setTime("noon");
+      if (id !== "treehouse") this.sim.setTime("noon");
       this.playAfterSun = id;
     }
     this.recenter();
