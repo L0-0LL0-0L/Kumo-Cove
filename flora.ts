@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { TAU, fbm, makeRng, smoothstep, vnoise } from "./mathx";
 import {
   ARCHES,
+  YARD,
   ARCH_PILLAR_Z,
   BAMBOO,
   BELL,
@@ -334,7 +335,7 @@ export function buildFlora(f: FloraBuilders): void {
     [-5.0, -13.2, -0.5, 1.2, 7.4],
     [-2.2, -13.9, 1.4, 0.4, 6.0],
     [1.2, -14.6, 0.8, 1.0, 6.8],
-    [3.6, -12.4, 1.6, -0.4, 5.2],
+    [2.43, -14.17, 0.71, -0.7, 5.32],
     [5.0, -15.2, 1.9, 0.2, 5.8],
     [-9.8, -8.6, -0.9, 0.9, 7.0],
     [-11.5, -3.4, -1.2, 1.2, 6.2],
@@ -361,7 +362,7 @@ export function buildFlora(f: FloraBuilders): void {
 
   // Bamboo: the stand the brothers pick from, and thickets around the camp.
   bambooClump(f, rand, BAMBOO[0], BAMBOO[1], 16, 0.8);
-  bambooClump(f, rand, BAMBOO[0] + 1.3, BAMBOO[1] - 0.9, 9, 0.6);
+  bambooClump(f, rand, BAMBOO[0] + 0.45, BAMBOO[1] - 0.74, 7, 0.44);
   bambooClump(f, rand, -9.4, -4.6, 14, 0.8);
   bambooClump(f, rand, -7.4, -10.2, 12, 0.7, 1.1);
   bambooClump(f, rand, -0.2, -12.2, 9, 0.6);
@@ -378,8 +379,8 @@ export function buildFlora(f: FloraBuilders): void {
     [-3.4, -11.6, 1.3],
     [-1.6, -11.4, 1.1],
     [0.3, -11.2, 1.3],
-    [3.4, -9.3, 1.0],
-    [3.9, -11.2, 1.0],
+    [3.17, -9.3, 0.56],
+    [2.63, -11.46, 0.54],
     [1.8, -13.2, 1.7],
     [-8.4, -1.6, 1.3],
     [-10.4, -5.8, 1.5],
@@ -398,11 +399,11 @@ export function buildFlora(f: FloraBuilders): void {
   }
 
   // Carved volcanic rocks in clusters.
-  rockCluster(f, rand, 5.7, -3.4, 0.95, 4);
-  rockCluster(f, rand, 6.3, 2.2, 0.7, 3);
-  rockCluster(f, rand, 3.4, 4.8, 0.45, 3);
+  rockCluster(f, rand, 6.36, -4.98, 0.78, 4);
+  rockCluster(f, rand, 6.72, 3.3, 0.48, 3);
+  rockCluster(f, rand, 5.16, 5.91, 0.34, 3);
   rockCluster(f, rand, -7.9, -8.9, 0.85, 3);
-  rockCluster(f, rand, 4.6, -10.4, 1.0, 4);
+  rockCluster(f, rand, 6.7, -14.7, 0.73, 4);
   rockCluster(f, rand, -7.4, -3.4, 0.5, 3);
   rockCluster(f, rand, -8.6, 2.6, 0.8, 3);
   rockCluster(f, rand, 4.6, -18, 1.3, 5);
@@ -583,6 +584,7 @@ const KEEP_CLEAR: readonly (readonly [number, number, number])[] = [
   ...Object.values(SPOT).map((p) => [p[0], p[1], 0.8] as const),
   ...TAG_FIELD.map((p) => [p[0], p[1], 0.9] as const),
   ...COMB_LINE.map((p) => [p[0], p[1], 0.9] as const),
+  [YARD[0], YARD[1], 2.23],
   [0, 0, 2.4],
   [CAMP[0], CAMP[1], 4.3],
   [FIRE[0], FIRE[1], 1.6],
