@@ -1,3 +1,4 @@
+// A bird can lift off in response to a nearby cub or another bird taking flight.
 /** A small flock that gives ground when the cubs approach. Coordinates use the same
  * terrain as the brothers. Flight and pursuit both run without a renderer. */
 import { BLUEBIRD_BEACH as beach, heightAt } from "./world";
