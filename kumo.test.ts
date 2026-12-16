@@ -214,3 +214,22 @@ describe("the shared treehouse", () => {
     expect(new Set(days).size).toBe(days.length);
   });
 });
+
+it("writes the actual salvaged part to both memories only after the shared delivery", () => {
+  const visit = {
+    ...past,
+    generatedAtMs: 1000,
+    interval: 60,
+    beats: [{ ...beats[0]!, activity: "salvage" as const }],
+  };
+  const early = finishRound(initial(), visit, 6100);
+  expect(early.snapshot.life.yard.every((n) => n < 0)).toBe(true);
+  const replay = finishRound(initial(), visit, 61000);
+  const delivered = replay.events.filter((e) => e.payload.kind === "salvage");
+  expect(delivered).toHaveLength(1);
+  const f = delivered[0]!.payload;
+  expect(f.who).toBe("miso");
+  expect(f.decision).toBe(true);
+  expect(replay.snapshot.life.yard[f.part!]).toBe(0);
+  expect(replay.memories.filter((m) => m.note.includes("Our idea"))).toHaveLength(2);
+});
