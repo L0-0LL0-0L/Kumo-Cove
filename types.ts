@@ -83,8 +83,9 @@ export interface Orange {
   z: number;
 }
 
-export type Invitation = "treehouse" | "explore" | "bottle" | "birds" | "duel";
+export type Invitation = "salvage" | "treehouse" | "explore" | "bottle" | "birds" | "duel";
 export type ActivityId =
+  | "salvage"
   | "treehouse"
   | "explore"
   | "bottle"
