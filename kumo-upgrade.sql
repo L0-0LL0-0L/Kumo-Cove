@@ -1,3 +1,4 @@
+-- Apply this upgrade to a Bellwake installation without the Kumo tables.
 -- Existing Bellwake deployments only, once. Fresh installs already include these tables.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;
