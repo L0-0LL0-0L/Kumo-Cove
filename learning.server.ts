@@ -9,6 +9,7 @@ import {
   advice,
   aspiration,
   dream,
+  nextAddition,
   freshLife,
   parseLife,
   personal,
@@ -51,12 +52,12 @@ const json = (value: unknown): Json => JSON.parse(JSON.stringify(value)) as Json
 const themes = [
   /rain|shower|storm|puddle|cloud|water cup|droplet|drip|downpour/,
   /swim|paddl|shore|splash|lagoon|shallow|wave|pool/,
-  /rope|tent|sail|patch|roof|brace|fibre|mend|knot|shelter/,
+  /treehouse|ladder|joinery|rope|tent|sail|patch|roof|brace|fibre|mend|knot|shelter/,
   /bamboo|breakfast|shoot|food|hungr|meal|cutting|gather/,
   /garden|plant|soil|root|grow|sprout|seed/,
   /ship|wreck|fish|bow|lookout|hull/,
   /arch|tide|cross|stone|causeway|path|ford/,
-  /sunset|dusk|fire|warm|cold|ember|chill/,
+  /horizon|quiet branch|sunset|dusk|fire|warm|cold|ember|chill/,
   /sleep|dream|night|bed|tired|nap|rest/,
   /orange|fruit|catch|throw|toss|ball/,
   /comb|shell|search|sand|crab|beach/,
@@ -200,6 +201,12 @@ function context(l: Life, who: Brother, now: number, goal: string) {
       : "unexplored far beaches",
     l.finds.worn[who] >= 0 ? "wearing " + JEWELS[l.finds.worn[who]]![0] : "",
     l.finds.notes.length ? "last bottle read " + LETTERS[l.finds.notes.at(-1)!]![1] : "",
+    "Quiet Branch treehouse, " +
+      l.treehouse.days +
+      " improvements. " +
+      (l.treehouse.lastDay < sky.day
+        ? "Due today: " + nextAddition(l.treehouse.days)
+        : "Today’s work is done. Visit to rest"),
     ready(l.camp, "plant") ? "can plant" : "",
     ready(l.camp, "patch") ? "can patch" : "",
     l.events.at(-1)?.kind ?? "",
