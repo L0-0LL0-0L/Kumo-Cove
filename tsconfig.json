@@ -9,6 +9,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "strict": true,
+    "strictNullChecks": true,
     "skipLibCheck": true,
     "noEmit": true,
     "types": [
