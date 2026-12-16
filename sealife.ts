@@ -1,3 +1,4 @@
+// Underwater creatures are drawn through the sea tint, clear of the exposed walking route.
 /** Life in the water around the wreck: schools of small reef fish and three slow, circling sharks. */
 import * as THREE from "three";
 
