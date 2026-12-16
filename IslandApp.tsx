@@ -4,6 +4,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Island } from "./island";
 
 import { Hud } from "./Hud";
+import branchClimb from "./branchClimb.webp?inline";
+import branchBuild from "./branchBuild.webp";
+import branchSunset from "./branchSunset.webp";
+import branchDay from "./branchDay.webp";
+import branchNight from "./branchNight.webp";
 import dawn from "./dawn.webp";
 import morning from "./morning.webp";
 import game from "./game.webp";
@@ -67,60 +72,75 @@ function Fallback({ island }: { island: Island }) {
   const { flock, gamePhase, gameTime: beat } = island.sim;
   const { journey: j } = island.sim;
   const depth = Math.max(...island.sim.twins.map((t) => t.dive));
+  const { perch } = island.sim;
   const playing =
-    j.busy || s.activity === "swim" || s.activity === "duel" || s.activity === "birds";
+    perch !== "off" ||
+    j.busy ||
+    s.activity === "swim" ||
+    s.activity === "duel" ||
+    s.activity === "birds";
   const scene =
-    s.activity === "explore"
-      ? j.phase === "loot"
-        ? j.age < 2
-          ? treasureGold
-          : treasureWear
-        : j.phase === "dig" || j.phase === "opening"
-          ? treasureDig
-          : treasureRidge
-      : s.activity === "bottle"
-        ? j.phase === "read"
-          ? treasureLetter
-          : treasureTide
-        : s.activity === "duel"
-          ? gamePhase === "grove"
-            ? bambooGrove
-            : gamePhase === "carry"
-              ? bambooCarry
-              : gamePhase === "laugh"
-                ? bambooLaugh
-                : gamePhase === "taps" && beat > 1.93 && beat < 3.01
-                  ? bambooLeap
-                  : gamePhase === "taps" && beat > 4.18 && beat < 5.55
-                    ? bambooFlip
-                    : gamePhase === "taps" && beat > 6.96 && beat < 8.32
-                      ? bambooTwist
-                      : gamePhase === "taps" && beat > 9.72 && beat < 11.12
-                        ? bambooMirror
-                        : bambooPlay
-          : s.activity === "birds"
-            ? !flock.visible || !flock.chasing
-              ? birdLanding
-              : flock.departing
-                ? birdFlight
-                : birdRace
-            : s.activity === "swim" && s.weather !== "rain"
-              ? depth > 0.79
-                ? treasureDive
-                : depth > 0.25
-                  ? treasureRise
-                  : swimmer
-              : s.weather === "rain"
-                ? rainy
-                : s.hour < 5.4 || s.hour >= 20.6
-                  ? dark
-                  : s.hour < 8
-                    ? dawn
-                    : s.hour >= 17
-                      ? evening
-                      : s.hour < 11
-                        ? morning
-                        : game;
+    perch !== "off"
+      ? perch === "quiet"
+        ? s.hour < 5.4 || s.hour >= 20.6
+          ? branchNight
+          : s.hour >= 16.5 || s.hour < 7.5
+            ? branchSunset
+            : branchDay
+        : perch === "work" || perch === "settle"
+          ? branchBuild
+          : branchClimb
+      : s.activity === "explore"
+        ? j.phase === "loot"
+          ? j.age < 2
+            ? treasureGold
+            : treasureWear
+          : j.phase === "dig" || j.phase === "opening"
+            ? treasureDig
+            : treasureRidge
+        : s.activity === "bottle"
+          ? j.phase === "read"
+            ? treasureLetter
+            : treasureTide
+          : s.activity === "duel"
+            ? gamePhase === "grove"
+              ? bambooGrove
+              : gamePhase === "carry"
+                ? bambooCarry
+                : gamePhase === "laugh"
+                  ? bambooLaugh
+                  : gamePhase === "taps" && beat > 1.93 && beat < 3.01
+                    ? bambooLeap
+                    : gamePhase === "taps" && beat > 4.18 && beat < 5.55
+                      ? bambooFlip
+                      : gamePhase === "taps" && beat > 6.96 && beat < 8.32
+                        ? bambooTwist
+                        : gamePhase === "taps" && beat > 9.72 && beat < 11.12
+                          ? bambooMirror
+                          : bambooPlay
+            : s.activity === "birds"
+              ? !flock.visible || !flock.chasing
+                ? birdLanding
+                : flock.departing
+                  ? birdFlight
+                  : birdRace
+              : s.activity === "swim" && s.weather !== "rain"
+                ? depth > 0.79
+                  ? treasureDive
+                  : depth > 0.25
+                    ? treasureRise
+                    : swimmer
+                : s.weather === "rain"
+                  ? rainy
+                  : s.hour < 5.4 || s.hour >= 20.6
+                    ? dark
+                    : s.hour < 8
+                      ? dawn
+                      : s.hour >= 17
+                        ? evening
+                        : s.hour < 11
+                          ? morning
+                          : game;
   return (
     <div className="cove-still absolute inset-0 overflow-hidden">
       <img
