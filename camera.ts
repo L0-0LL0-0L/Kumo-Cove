@@ -1,3 +1,4 @@
+// Extra framing is temporary. Keep the ordinary follow distance for quiet moments at camp.
 /** A damped camera that keeps both brothers framed, with drag-to-orbit, zoom, reset and an island overview. */
 import * as THREE from "three";
 
@@ -12,6 +13,7 @@ export class CameraRig {
   readonly target = new THREE.Vector3(0, 1.4, 0);
   overview = false;
   swimming = 0;
+  acrobatics = 0;
   birds = 0;
   hike = 0;
   inspect = 0;
@@ -68,7 +70,12 @@ export class CameraRig {
   update(dt: number, mid: THREE.Vector3, separation: number, calm: boolean, time: number): void {
     const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const fitH =
-      (PANDA_HEIGHT * (1 + 0.17 * this.birds + 0.39 * this.hike - 0.053 * this.inspect)) /
+      (PANDA_HEIGHT *
+        (1 +
+          0.32 * this.acrobatics +
+          0.17 * this.birds +
+          0.39 * this.hike -
+          0.053 * this.inspect)) /
       ((0.345 + 0.088 * this.swimming) * 2 * half);
     const fitW = (separation * 0.9 + 0.8) / (0.9 * 2 * half * this.aspect);
     const wantDist =
@@ -76,7 +83,11 @@ export class CameraRig {
     const portrait = this.aspect < 0.85;
     const wantTarget = tmp.set(
       mid.x,
-      mid.y + (portrait ? 0.86 : 0.74) - this.swimming * 0.48 + this.inspect * 0.103,
+      mid.y +
+        0.39 * this.acrobatics +
+        (portrait ? 0.86 : 0.74) -
+        this.swimming * 0.48 +
+        this.inspect * 0.103,
       mid.z,
     );
     this.over = damp(this.over, this.overview ? 1 : 0, calm ? 30 : 2.2, dt);
