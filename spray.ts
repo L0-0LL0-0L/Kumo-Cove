@@ -1,3 +1,4 @@
+// Surface crossings create rings while a submerged cub leaves a trail of small bubbles.
 import * as T from "three";
 import { seaSurface } from "./world";
 import type { Twin } from "./types";
