@@ -1,3 +1,4 @@
+// Only the worker uses service credentials. The visitor route reads the public projection.
 import type {Database} from "./database-types";
 import { createClient } from "@supabase/supabase-js";
 import { toPublicPayload } from "./contract";
