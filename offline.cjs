@@ -1,3 +1,5 @@
+// Run after the browser build to inline the local artwork, fonts and renderer for offline
+// visits.
 const fs = require("node:fs"),
   path = require("node:path");
 const src = "dist";
