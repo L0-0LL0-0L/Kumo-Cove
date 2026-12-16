@@ -1,3 +1,4 @@
+// A current response can cross an activity boundary. Expired decisions still leave the screen.
 import { parseLife, type Life } from "./life";
 import type { ActivityId, TwinId } from "./types";
 import type { Simulation } from "./sim";
