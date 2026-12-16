@@ -1,3 +1,4 @@
+// Build facial features in the head’s local space so they travel together through every pose.
 /**
  * Nori and Miso: custom low-poly panda cubs built from reshaped icospheres,
  * with an articulated rig animated procedurally from the simulation's state.
