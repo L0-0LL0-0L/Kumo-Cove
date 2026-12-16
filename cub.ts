@@ -6,6 +6,7 @@
 import * as THREE from "three";
 
 import { angleDiff, clamp, damp, makeRng, smoothstep } from "./mathx";
+import { ladderFraction, LADDER } from "./world";
 import { playBeat } from "./play";
 import type { Twin, TwinId } from "./types";
 
@@ -755,6 +756,41 @@ export class PandaRig {
         T.armRX = x;
         T.armRO = out;
       }
+    }
+    if (g === "climb") {
+      // Drive opposed paws and feet from the actual rungs, also on the way down.
+      const phase = ladderFraction(twin.x, twin.z) * LADDER.steps * Math.PI;
+      const high = Math.sin(phase + 0.42);
+      quick = 27;
+      T.pitch = 0.084;
+      T.roll = 0.051 * high;
+      T.armLX = -1.81 - 0.61 * high;
+      T.armRX = -1.81 + 0.61 * high;
+      T.armLO = T.armRO = 0.178;
+      T.legLX = -0.37 + 0.48 * high;
+      T.legRX = -0.37 - 0.48 * high;
+      T.headPitch = -0.245;
+      T.headYaw = 0.044 * high;
+      T.hipY += 0.022 * Math.cos(phase * 2);
+    } else if (g === "join") {
+      const pull = Math.sin(gt * 5.15 + (side > 0 ? 0 : Math.PI));
+      quick = 16;
+      T.armLX = -1.22 - 0.39 * pull;
+      T.armRX = -1.22 + 0.39 * pull;
+      T.armLO = T.armRO = -0.145;
+      T.pitch = 0.184 + 0.048 * pull;
+      T.headPitch = 0.17 + 0.046 * pull;
+      T.roll = side * 0.035 * pull;
+    } else if (g === "horizon") {
+      const slowBreath = Math.sin(gt * 1.45 + side * 0.63);
+      quick = 5;
+      T.armLX = T.armRX = -0.57 + 0.026 * slowBreath;
+      T.armLO = T.armRO = 0.068;
+      T.pitch = -0.108 + 0.016 * slowBreath;
+      T.roll = twin.lean * 0.258;
+      T.headRoll = twin.lean * 0.34 + 0.018 * slowBreath;
+      T.headPitch = -0.049 + 0.023 * slowBreath;
+      T.headYaw = -side * 0.095 * Math.max(0, Math.sin(gt * 0.442 + side * 0.5));
     }
     // --- damp joints toward the pose ----------------------------------
     const c = this.cur;
