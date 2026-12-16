@@ -9,7 +9,7 @@ import type { Island } from "./island";
 
 import { DiscoveryCard } from "./Discoveries";
 import type { Mind, Want } from "./temperament";
-import { Bird, Sprout, Telescope, Compass, Mail } from "lucide-react";
+import { TreePine, Bird, Sprout, Telescope, Compass, Mail } from "lucide-react";
 import { TalkBubble } from "./Talk";
 import { Journal, type JournalTab } from "./Journal";
 import {
@@ -112,6 +112,7 @@ export function Hud({ island }: { island: Island }) {
         if (!open && !hidden) island.recenter();
       }
       if (e.metaKey || e.altKey || e.ctrlKey || e.repeat || open) return;
+      if (e.key.toLowerCase() === "t") island.play("treehouse");
       if (e.key.toLowerCase() === "s") swim();
       if (e.key.toLowerCase() === "o") {
         setHidden(false);
@@ -286,11 +287,16 @@ export function Hud({ island }: { island: Island }) {
                 ))}
               </div>
               <p className="mt-3 text-[0.68rem] font-extrabold tracking-[0.16em] text-ink-soft uppercase">
-                Beach games
+                Island activities
               </p>
               <div className="mt-1.5 grid gap-1.5">
                 {(
                   [
+                    [
+                      "treehouse",
+                      island.sim.perch === "off" ? "Visit the treehouse" : "Climb down",
+                      TreePine,
+                    ],
                     ["birds", "Call the bluebirds", Bird],
                     ["duel", "Bamboo duel", Sprout],
                     ["explore", "Find treasure", Compass],
@@ -309,10 +315,15 @@ export function Hud({ island }: { island: Island }) {
                   >
                     <Icon
                       size={19}
-                      color={id === "duel" ? "#438341" : "#167cae"}
+                      color={id === "treehouse" ? "#146351" : id === "duel" ? "#438341" : "#167cae"}
                       strokeWidth={2.5}
                     />
                     {label}
+                    {id === "treehouse" && (
+                      <kbd className="ml-auto rounded-lg border border-ink/25 px-1.5 text-xs">
+                        T
+                      </kbd>
+                    )}
                   </button>
                 ))}
               </div>
@@ -328,7 +339,7 @@ export function Hud({ island }: { island: Island }) {
               </button>
               {!island.sim.playWeather && (
                 <p className="mt-1.5 text-xs font-semibold text-ink-soft">
-                  Playing brings out the noon sun on your screen.
+                  Beach games bring out the noon sun. Treehouse visits keep your time of day.
                 </p>
               )}
               <div className="mt-3 flex items-center gap-2 border-t-[1.5px] border-dashed border-ink/35 pt-3">
@@ -543,6 +554,7 @@ export function Hud({ island }: { island: Island }) {
 }
 
 const wishLabel: Record<Want, string> = {
+  treehouse: "a little time above the waves",
   interlude: "a little time to himself",
   explore: "a walk over the ridge",
   bottle: "to check the tide for letters",
