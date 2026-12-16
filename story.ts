@@ -1,3 +1,4 @@
+// The brothers recount their own island memories in different voices.
 /** Written lore, the brothers' two voices, and the lines their memories are made from. */
 import type { Needs, TwinId } from "./types";
 
