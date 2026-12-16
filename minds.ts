@@ -8,6 +8,7 @@ export const choices = [
   "interlude",
   "explore",
   "bottle",
+  "treehouse",
   "duel",
   "birds",
   "plant",
@@ -140,6 +141,11 @@ const island: Record<ActivityId, Pair[]> = {
     ["nori", "Something green is bobbing in the waves.", "There’s paper inside! Look!"],
     ["miso", "Do you think the sea can read?", "I think it’s very good at delivering letters."],
   ],
+  treehouse: [
+    ["miso", "Think we can see tomorrow from our tree?", "Just the sea. Shall we look anyway?"],
+    ["nori", "I saved the side with the best view for you.", "That’s the side next to you."],
+    ["miso", "We should give our tree a name.", "The Quiet Branch. Let’s try it out."],
+  ],
   duel: [
     ["miso", "Two sticks, two captains. Ready?", "Only if we bow first, Captain."],
     ["nori", "Remember the sound of our bell?", "One tap for me. One for you!"],
@@ -261,6 +267,7 @@ export class Conversation {
       snap.serverTimeMs - snap.generatedAtMs < snap.intervalSeconds * 1000
     ) {
       this.sim.life.camp = { ...snap.observatory.life.camp };
+      this.sim.receiveTreehouse(snap.observatory.life.treehouse);
       this.sim.receiveDiscoveries(snap.observatory.life.finds);
       for (const who of ["nori", "miso"] as const) {
         const fresh = snap.observatory.life[who].mind,
@@ -345,6 +352,11 @@ export class Conversation {
       this.changed = t;
       this.activity = act;
       this.due = t + (act === "swim" ? 7.15 : act === "bell" ? 0.85 : 1.35);
+    }
+    if (sim.perch === "quiet" || sim.perch === "down") {
+      this.clear();
+      this.due = t + 2;
+      return;
     }
     if (sim.twins.some((v) => v.posture === "curl") || (act === "swim" && sim.goingHome)) {
       this.clear();
