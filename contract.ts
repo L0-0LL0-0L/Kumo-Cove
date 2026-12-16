@@ -7,6 +7,7 @@ export const ACTIVITIES = [
   "interlude",
   "explore",
   "bottle",
+  "salvage",
   "treehouse",
   "duel",
   "birds",
