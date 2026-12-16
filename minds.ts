@@ -1,4 +1,5 @@
 // A current response can cross an activity boundary. Expired decisions still leave the screen.
+import { PARTS } from "./salvage";
 import { parseLife, type Life } from "./life";
 import type { ActivityId, TwinId } from "./types";
 import type { Simulation } from "./sim";
@@ -8,6 +9,7 @@ export const choices = [
   "interlude",
   "explore",
   "bottle",
+  "salvage",
   "treehouse",
   "duel",
   "birds",
@@ -141,6 +143,11 @@ const island: Record<ActivityId, Pair[]> = {
     ["nori", "Something green is bobbing in the waves.", "There’s paper inside! Look!"],
     ["miso", "Do you think the sea can read?", "I think it’s very good at delivering letters."],
   ],
+  salvage: [
+    ["miso", "Can we take the bell with us?", "Of course. How else will you call me home?"],
+    ["nori", "I’ve drawn two bunks in the cabin.", "Leave a little room for the orange!"],
+    ["miso", "Which way will we sail first?", "We’ll pick a star together."],
+  ],
   treehouse: [
     ["miso", "Think we can see tomorrow from our tree?", "Just the sea. Shall we look anyway?"],
     ["nori", "I saved the side with the best view for you.", "That’s the side next to you."],
@@ -267,6 +274,7 @@ export class Conversation {
       snap.serverTimeMs - snap.generatedAtMs < snap.intervalSeconds * 1000
     ) {
       this.sim.life.camp = { ...snap.observatory.life.camp };
+      this.sim.receiveYard(snap.observatory.life.yard);
       this.sim.receiveTreehouse(snap.observatory.life.treehouse);
       this.sim.receiveDiscoveries(snap.observatory.life.finds);
       for (const who of ["nori", "miso"] as const) {
@@ -392,6 +400,31 @@ export class Conversation {
     if (t < this.due || act === "interlude" || act === "sleep") return;
     if (act === "birds" && (!sim.flock.visible || sim.flock.age < 0.7 || sim.flock.departing))
       return;
+    // An invitation or an offline trip uses the real find in their paws.
+    // Hosted replies above always keep the words the brothers chose.
+    if (act === "salvage" && sim.haul.find) {
+      const h = sim.haul;
+      if (h.phase === "search" || h.phase === "inspect") return;
+      if (h.phase === "lift" || h.phase === "carry") {
+        const [part, idea] = PARTS[sim.haul.find.part]!;
+        const action = idea.charAt(0).toLowerCase() + idea.slice(1);
+        this.start(
+          h.carrier === "nori"
+            ? [
+                "miso",
+                "What’s the " + part.toLowerCase() + " for, Nori?",
+                "I think we could " + action,
+              ]
+            : [
+                "nori",
+                "Do we have a use for the " + part.toLowerCase() + "?",
+                "We could " + action.slice(0, -1) + "!",
+              ],
+          0,
+        );
+        return;
+      }
+    }
     const pairs = island[act],
       n = this.counters.get(act) ?? 0;
     this.counters.set(act, n + 1);
