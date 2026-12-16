@@ -3,7 +3,15 @@
 import * as THREE from "three";
 
 import { fbm, makeRng, smoothstep, vnoise } from "./mathx";
-import { ARCHES, CAMP, causewayDistance, heightAt, inland, wreckWalkDistance } from "./world";
+import {
+  YARD,
+  ARCHES,
+  CAMP,
+  causewayDistance,
+  heightAt,
+  inland,
+  wreckWalkDistance,
+} from "./world";
 
 import { tideUniform } from "./materials";
 
@@ -89,7 +97,9 @@ export function createTerrain(material: THREE.Material): THREE.Mesh {
         wreckWalkDistance(x, z) * 0.74,
       );
       const stone = smoothstep(1.25, 0.6, cw + (n2 - 0.5) * 0.5) * smoothstep(2.5, 0.5, s);
-      if (stone > 0) c.lerp(basalt, stone);
+      // The raised shelf is dry sand even where the path passes underneath.
+      if (stone > 0)
+        c.lerp(basalt, stone * smoothstep(2.12, 3.28, Math.hypot(x - YARD[0], z - YARD[1])));
     }
     c.multiplyScalar(0.955 + rand() * 0.09);
     pos.push(a.x, a.y, a.z, b.x, b.y, b.z, d.x, d.y, d.z);
