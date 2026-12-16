@@ -1,3 +1,4 @@
+// Check the portrait geometry independently from the rest of the animated rig.
 import { describe, it, expect } from "vitest";
 import { buildHead } from "./portrait";
 
