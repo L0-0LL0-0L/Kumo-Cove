@@ -14,7 +14,8 @@ import {
 } from "./exploration";
 import { dist, TAU, type P2 } from "./mathx";
 import { TWIN_NAME } from "./story";
-import { inland, TENT } from "./world";
+import { nextAddition } from "./life";
+import { inland, TENT, TREE } from "./world";
 import type { Island } from "./island";
 
 const belt = (inset: number) =>
@@ -34,7 +35,7 @@ export function Discoveries({ island, close }: { island: Island; close: () => vo
   const s = useSyncExternalStore(island.subscribe, island.getState, island.getState);
   const {
     journey: j,
-    life: { finds: f },
+    life: { finds: f, treehouse: loft },
     twins,
   } = island.sim;
   const site =
@@ -43,7 +44,8 @@ export function Discoveries({ island, close }: { island: Island; close: () => vo
       : cacheSite(s.day, f.boxes);
   const [x, z] = site.point;
   const go = (point?: P2) => {
-    if (point && dist(...point, ...TIDELINE) < 4) island.play("bottle");
+    if (point && dist(...point, ...TREE) < 3.7) island.play("treehouse");
+    else if (point && dist(...point, ...TIDELINE) < 4) island.play("bottle");
     else island.play("explore", point && dist(...point, x, z) > 4 ? point : undefined);
     close();
   };
@@ -60,7 +62,11 @@ export function Discoveries({ island, close }: { island: Island; close: () => vo
         viewBox="-71 -44 95 80"
         className="cursor-crosshair w-full rounded-[1.15rem] border-[1.5px] border-ink/65 bg-[#a3ded8]"
         role="img"
-        aria-label={"Island chart. Treasure at " + site.name + ". Tap the island for a walk."}
+        aria-label={
+          "Island chart. Treasure at " +
+          site.name +
+          ". The Quiet Branch treehouse is south of camp. Tap the island for a walk."
+        }
         onClick={(e) => {
           const m = e.currentTarget.getScreenCTM();
           if (!m) return;
@@ -166,6 +172,13 @@ export function Discoveries({ island, close }: { island: Island; close: () => vo
             strokeLinecap="round"
           />
         </g>
+        <g transform={"translate(" + TREE.join(" ") + ")"}>
+          <title>The Quiet Branch treehouse</title>
+          <circle r="3.48" fill="#fff5d1" stroke="#205542" strokeWidth=".42" />
+          <path d="M-1.97 -.4V1.5H1.97V-.4L0-1.7Z M-.44 1.5V2.78H.44V1.5" fill="#ab6239" />
+          <path d="M-2.92 -.23L0-2.61L2.92-.23Z" fill="#1e836d" />
+          <path d="M-.5 .19H.5V1.5H-.5Z" fill="#ffe187" />
+        </g>
         {twins.map((t) => (
           <circle
             key={t.id}
@@ -189,7 +202,7 @@ export function Discoveries({ island, close }: { island: Island; close: () => vo
       </svg>
       <p className="mt-2 text-[.77rem] text-ink-soft">
         Tap land to explore. The next chest is at <b>{site.name}</b>.{" "}
-        {island.sim.playWeather ? "" : "A visit brings out the noon sun on your screen."}
+        {island.sim.playWeather ? "" : "Beach trips bring out the noon sun on your screen."}
       </p>
       <div className="mt-2 grid grid-cols-2 gap-2">
         <button type="button" className={button + " bg-saffron"} onClick={() => go()}>
@@ -199,6 +212,20 @@ export function Discoveries({ island, close }: { island: Island; close: () => vo
           <Mail size={16} /> Read a bottle
         </button>
       </div>
+      <section className="mt-3 rounded-2xl border border-ink/20 bg-[#e4efd7] p-3">
+        <h3 className="font-story text-lg">The Quiet Branch</h3>
+        <p className="mt-1 text-[.8rem]">
+          At first they climbed up to look for a boat. Now the first thing Miso looks for is Nori.
+        </p>
+        <p className="my-2 text-[.78rem] font-extrabold">
+          {loft.days} {loft.days === 1 ? "improvement" : "improvements"} ·{" "}
+          {island.sim.treeDue ? "Today they’re making " : "Tomorrow they’ll make "}
+          {nextAddition(loft.days)}.
+        </p>
+        <button type="button" className={button + " w-full bg-white/60"} onClick={() => go(TREE)}>
+          <TentTree size={16} /> {island.sim.perch === "off" ? "Visit the treehouse" : "Climb down"}
+        </button>
+      </section>
       <p className="mt-3 flex items-center gap-1.5 font-bold">
         <TentTree size={16} />
         {f.visited.length} of 5 beaches · {f.boxes} {f.boxes === 1 ? "chest" : "chests"}
