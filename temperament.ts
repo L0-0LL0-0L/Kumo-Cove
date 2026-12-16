@@ -2,7 +2,7 @@
 /** An individual perception and action policy. The model suggests plans, this
  * policy responds to events between hosted turns, including without a network. */
 import { clamp, damp, dist } from "./mathx";
-import { BAMBOO, FIRE, ISLAND_CENTER, heightAt, inland, sheltered } from "./world";
+import { YARD, BAMBOO, FIRE, ISLAND_CENTER, heightAt, inland, sheltered } from "./world";
 import type { TwinId, ActivityId, Twin } from "./types";
 export const moods = [
   "Watchful",
@@ -25,6 +25,7 @@ const zones = [
   "reef",
   "ridge",
   "western shore",
+  "Someday Yard",
   "treehouse",
   "palm forest",
   "northern coast",
@@ -37,6 +38,7 @@ export const wants = [
   "rest",
   "birds",
   "tag",
+  "salvage",
   "treehouse",
   "duel",
   "toss",
@@ -95,6 +97,7 @@ export function readMind(input: unknown, id: TwinId): Mind | null {
 export function surroundings(t: Twin): Place {
   const { x, z } = t;
   if (sheltered(x, z)) return "tent";
+  if (dist(x, z, ...YARD) < 2.48) return "Someday Yard";
   if (x > 9) return "reef";
   if (dist(x, z, ...FIRE) < 2.48) return "campfire";
   if (dist(x, z, ...BAMBOO) < 3.1) return "bamboo grove";
@@ -220,6 +223,7 @@ export interface Situation {
   swim: boolean;
   arches: boolean;
   birds: boolean;
+  salvage?: boolean;
   loft?: "build" | "rest" | undefined;
   duel: boolean;
   bottle: boolean;
@@ -261,6 +265,12 @@ export function consider(m: Mind, t: Twin, s: Situation, curiosity: number, care
     if (s.project && open) v[s.project] = 2.55 + care / 105 + (atCamp ? 0.25 : 0);
     if (s.swim && open) v.swim = 2.68 + bold * 0.52 + (shore ? 0.45 : 0);
     if (s.birds && open) v.birds = 2.54 + bold * 0.42 + fun + (shore ? 0.52 : 0);
+    if (s.salvage && open)
+      v.salvage =
+        2.86 +
+        (big ? care : curiosity) / 102 +
+        (shore ? 0.4 : 0) +
+        (m.mood === "Curious" ? 0.46 : 0);
     if (s.loft && n.hunger > 0.21 && n.energy > 0.16 && n.warmth > 0.21) {
       const comfort = m.company + (m.mood === "Uneasy" || m.mood === "Lonely" ? 0.85 : 0);
       v.treehouse =
