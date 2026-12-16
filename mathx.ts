@@ -1,3 +1,4 @@
+// These numerical helpers also work in a server replay without a graphics context.
 /** Small dependency-free math helpers shared by the simulation and the renderer. */
 export type P2 = readonly [number, number];
 
