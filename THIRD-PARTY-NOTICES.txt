@@ -1,3 +1,6 @@
+Kumo Cove — third-party software and fonts
+The following notices travel with the game and its portable edition.
+
 three 0.171.0
 The MIT License
 
