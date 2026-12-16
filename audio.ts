@@ -1,3 +1,4 @@
+// Short noise envelopes follow the length of the spin. Wooden taps still carry the bell motif.
 /** Optional generated ambience: sea, wind, rain and the cracked bell. Silent until the visitor turns it on. */
 export class Ambience {
   private ctx: AudioContext | null = null;
@@ -108,6 +109,29 @@ export class Ambience {
       this.tone(f * 0.91, f * 1.19, 0.019, 0.097, 0.47);
       this.tone(f * 1.15, f * 1.39, 0.02, 0.128, 0.59);
     }
+  }
+  swish(index: number) {
+    if (!this.enabled || !this.ctx) return;
+    const ctx = this.ctx,
+      now = ctx.currentTime,
+      env = ctx.createGain(),
+      filter = ctx.createBiquadFilter(),
+      s = ctx.createBufferSource();
+    const duration = index < 2 ? 0.48 : 0.76,
+      buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * duration), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let j = 0; j < data.length; j++) data[j] = Math.random() * 2 - 1;
+    filter.type = "bandpass";
+    filter.Q.value = 1.72;
+    filter.frequency.setValueAtTime(330, now);
+    filter.frequency.exponentialRampToValueAtTime(index % 2 ? 1400 : 1900, now + duration * 0.53);
+    filter.frequency.exponentialRampToValueAtTime(415, now + duration);
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(0.085, now + duration * 0.59);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    s.buffer = buffer;
+    s.connect(filter).connect(env).connect(this.master!);
+    s.start(now);
   }
   wood(sound: "snap" | "tap", i: number) {
     const f = (i % 2 ? 742 : 570) * (sound === "snap" ? 1.5 : 1);
