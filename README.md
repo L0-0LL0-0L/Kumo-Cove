@@ -8,6 +8,20 @@ Their parents rowed through the two sea arches and left the twins on Bellwake wi
 
 [Visit Kumo Cove](https://kumocove.bond/) · [Follow the treasure map](https://kumocove.bond/?view=finds) · [Watch Two Captains](https://kumocove.bond/?duel=1)
 
+## The Quiet Branch
+
+[Climb up at sunset](https://kumocove.bond/?treehouse=1&time=sunset&weather=clear) · [Visit after dark](https://kumocove.bond/?treehouse=1&time=night&weather=clear)
+
+![Nori and Miso on the cushions they made, under the lanterns and shell lights of their treehouse](./branchSunset.webp)
+
+At first the brothers climbed the big tree south of camp to look for a boat. One evening Nori stayed behind to mend a rope. Miso spent the whole sunset watching the ladder. The next morning he started weaving two cushions.
+
+Once each island day the brothers make one improvement together, when the wood is dry and there’s light to work by. They add a handrail, stitch a roof from sailcloth and hang a pair of lanterns. After the first twelve projects they keep making painted tiles, quilt patches, strings of shells and flowers. The picture above shows a later visit.
+
+They go up side by side and settle into the cushions facing the sea. Up here they put conversation on hold. Their energy and bond recover. When the weather breaks, or someone rings the bell twice, they climb down together. The journal remembers a completed job even after it drops out of the recent entries.
+
+The shared worker records progress when it runs the previous minute of island life. A visitor can also invite the brothers up locally. The day stamp prevents repeat work on return visits and keeps shared updates from counting the same job twice. No additional model calls are required.
+
 ## A visit to Bellwake
 
 Open the game and watch the brothers decide what to do. They chase each other, play catch, look for shells, share bamboo, collect rainwater and take shelter together. On warm days they paddle in the inlet east of camp. Miso starts the splash fight. Nori always says he won’t join in. Twice a day, as the tide drops, the submerged path to the arches emerges. A full day lasts twelve minutes.
@@ -19,7 +33,8 @@ Open the game and watch the brothers decide what to do. They chase each other, p
 | Ring the bell twice or press B twice | The brothers find one another. |
 | Swim or S | Follow them into the cove. Choose Shore to bring them back. On a rainy night, you can visit a sunny noon on your screen. |
 | Journal → Map & finds | Pick a place on the island, follow the X to a chest, read letters or change either brother’s pendant. |
-| Clock → Beach games | Call the bluebirds or start a bamboo duel. After dark or during showers, playing brings out the noon sun on your screen. |
+| Treehouse or T | Climb up or come down. The clock menu and the tree on the journal map also lead here. A rainy visit clears the sky locally and keeps the hour. |
+| Clock → Island activities | Call the bluebirds or start a bamboo duel. After dark or during showers, playing brings out the noon sun on your screen. |
 | Clock | Change the weather or hold the light at dawn, noon, sunset or night. Resume the natural cycle from the same menu. |
 | Observatory or O | Watch temperaments, plans for camp, the record of completed actions and night notes. On phones, open Journal first. |
 | Journal | Read seven chapters in alternate voices and look through recent memories. Talk shows who said what, with optional on-device voices. |
