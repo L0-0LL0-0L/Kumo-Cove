@@ -1,0 +1,287 @@
+import { useSyncExternalStore } from "react";
+import { Coins, Compass, Gem, Mail, TentTree } from "lucide-react";
+import {
+  BEACHES,
+  cacheSite,
+  coastPoint,
+  CROSSING,
+  JEWELS,
+  LETTERS,
+  PLAN,
+  TIDELINE,
+} from "./exploration";
+import { dist, TAU, type P2 } from "./mathx";
+import { TWIN_NAME } from "./story";
+import { inland, TENT } from "./world";
+import type { Island } from "./island";
+
+const belt = (inset: number) =>
+  PLAN.map((_, i) =>
+    coastPoint((i * TAU) / PLAN.length, inset)
+      .map((x) => x.toFixed(2))
+      .join(","),
+  ).join(" ");
+const sand = belt(0),
+  grass = belt(6),
+  forest = belt(11),
+  ridge = belt(19);
+const places = BEACHES.map((_, i) => coastPoint(Math.PI + (2 - i) * 0.465, 5));
+const button =
+  "press inline-flex items-center justify-center gap-1.5 px-2 py-2 text-[.79rem] font-extrabold rounded-2xl border-[1.5px] border-ink";
+export function Discoveries({ island, close }: { island: Island; close: () => void }) {
+  const s = useSyncExternalStore(island.subscribe, island.getState, island.getState);
+  const {
+    journey: j,
+    life: { finds: f },
+    twins,
+  } = island.sim;
+  const site =
+    j.busy && j.site && j.phase !== "home" && j.phase !== "loot"
+      ? j.site
+      : cacheSite(s.day, f.boxes);
+  const [x, z] = site.point;
+  const go = (point?: P2) => {
+    if (point && dist(...point, ...TIDELINE) < 4) island.play("bottle");
+    else island.play("explore", point && dist(...point, x, z) > 4 ? point : undefined);
+    close();
+  };
+  return (
+    <section aria-label="Map and finds" className="text-sm leading-snug font-semibold">
+      <div className="flex items-center justify-between mb-2">
+        <h2 className="font-story text-[1.3rem]">Bellwake Island</h2>
+        <span className="inline-flex items-center gap-1 font-extrabold">
+          <Coins size={16} color="#99651d" />
+          {f.coins} coins
+        </span>
+      </div>
+      <svg
+        viewBox="-71 -44 95 80"
+        className="cursor-crosshair w-full rounded-[1.15rem] border-[1.5px] border-ink/65 bg-[#a3ded8]"
+        role="img"
+        aria-label={"Island chart. Treasure at " + site.name + ". Tap the island for a walk."}
+        onClick={(e) => {
+          const m = e.currentTarget.getScreenCTM();
+          if (!m) return;
+          const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+          if (inland(p.x, p.y) >= -1) go([p.x, p.y]);
+        }}
+      >
+        <g fill="none" stroke="#f8f6cf" strokeWidth=".48" opacity=".86">
+          {[
+            [10, -33],
+            [-63, -13],
+            [-58, 15],
+            [6, 22],
+            [-56, -29],
+            [-66, 3],
+            [12, 10],
+          ].map(([a, b]) => (
+            <path
+              key={a}
+              transform={"translate(" + a + " " + b + ")"}
+              d="M-3 0 Q-1.5 -1.1 0 0 T3 0 M-2 1.6 Q-.6 .5 1 1.6"
+            />
+          ))}
+        </g>
+        <polygon points={sand} stroke="#70c3bc" fill="#72c8bc" strokeWidth="6" />
+        <polygon points={sand} fill="#f7da97" stroke="#fffae3" strokeWidth="1.25" />
+        <polygon points={grass} fill="#b6d77e" />
+        <polygon points={forest} fill="#78b577" />
+        <polygon points={ridge} fill="#529577" />
+        {places.map(([a, b], k) =>
+          f.visited.includes(k) ? (
+            <circle
+              key={k}
+              cx={a}
+              cy={b}
+              r="1.05"
+              fill="#fff9d6"
+              stroke="#395d56"
+              strokeWidth=".36"
+            />
+          ) : null,
+        )}
+        <g stroke="#275d50" strokeWidth=".34" strokeLinejoin="round">
+          {[
+            [-37, -4],
+            [-23, -17],
+            [-26, 10],
+            [-33, 13],
+            [-17, 13],
+            [-11, -18],
+            [-42, -12],
+            [-38, -22],
+            [-22, 20],
+            [-12, 5],
+            [-34, 4],
+            [-29, -24],
+          ].map(([a, b], i) => (
+            <g key={i} transform={"translate(" + a + " " + b + ")"}>
+              <path stroke="#594931" strokeWidth=".7" d="M0 1.6 Q-.62 .1 0 -1.3" />
+              <path
+                fill="#31795a"
+                d="M0 -1.3 Q1.4 -3.6 2.5 -1.4 L.7 -1.1 Q2.5 -.85 2.1 .81 L0 -.78 L-1.85 .78 Q-2.1 -.64 -.96 -1 Q-2.46 -1.25 -2.8 -.2 Q-2.1 -3.5 0 -1.3Z"
+              />
+            </g>
+          ))}
+          <path fill="#d6b780" d="M-31 -5 L-25 -14 L-21 -9 L-19 -11 L-15 -5Z" />
+          <path
+            fill="#fff4ce"
+            d="M-27.8 -9.8 L-25 -14 L-22.6 -11 L-24.5 -11.4 L-25 -10.55 L-26 -11Z"
+          />
+        </g>
+        <polyline
+          points={[TENT, ...CROSSING, site.point].map((q) => q.join(",")).join(" ")}
+          fill="none"
+          stroke="#734e32"
+          strokeDasharray="1 1.3"
+          strokeLinecap="round"
+          strokeWidth=".67"
+        />
+        <g
+          transform={"translate(" + TENT.join(" ") + ")"}
+          stroke="#744622"
+          strokeWidth=".48"
+          strokeLinejoin="round"
+        >
+          <path d="M-3 2 L0 -2.6 L2 -2 L4 2Z" fill="#ed9140" />
+          <path d="M-1.2 2 L0 -.65 L1.6 2Z" fill="#78452f" />
+        </g>
+        <g
+          transform={"translate(" + TIDELINE.join(" ") + ") rotate(28)"}
+          fill="#008780"
+          stroke="#fff9d9"
+          strokeWidth=".45"
+        >
+          <path d="M-.7 -2.6H.7V-1L1.3 -.3V2.1H-1.3V-.3L-.7 -1Z" />
+        </g>
+        <g transform={"translate(" + x + " " + z + ")"}>
+          <circle r="3.4" fill="#fff3cb" />
+          <path
+            d="M-1.64 -1.64L1.64 1.64M-1.64 1.64L1.64 -1.64"
+            stroke="#c7462d"
+            strokeWidth="1.28"
+            strokeLinecap="round"
+          />
+        </g>
+        {twins.map((t) => (
+          <circle
+            key={t.id}
+            cx={t.x}
+            cy={t.z}
+            r="1.06"
+            fill={t.id === "nori" ? "#007e83" : "#f2692e"}
+            stroke="white"
+            strokeWidth=".41"
+          />
+        ))}
+        <g fill="#274e50" textAnchor="middle" fontSize="3.2" fontWeight="800">
+          <text x="12" y="-36">
+            N
+          </text>
+          <path d="M12 -35L14.4 -28L12 -30L9.6 -28Z" />
+          <text x="-4" y="-13">
+            Camp
+          </text>
+        </g>
+      </svg>
+      <p className="mt-2 text-[.77rem] text-ink-soft">
+        Tap land to explore. The next chest is at <b>{site.name}</b>.{" "}
+        {island.sim.playWeather ? "" : "A visit brings out the noon sun on your screen."}
+      </p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <button type="button" className={button + " bg-saffron"} onClick={() => go()}>
+          <Compass size={16} /> Find treasure
+        </button>
+        <button type="button" className={button + " bg-white/50"} onClick={() => go(TIDELINE)}>
+          <Mail size={16} /> Read a bottle
+        </button>
+      </div>
+      <p className="mt-3 flex items-center gap-1.5 font-bold">
+        <TentTree size={16} />
+        {f.visited.length} of 5 beaches · {f.boxes} {f.boxes === 1 ? "chest" : "chests"}
+      </p>
+      <p className="mt-1 text-[.78rem] text-ink-soft">
+        {f.coins < 35
+          ? "Every five coins light another lantern at camp."
+          : "All seven lanterns are lit."}
+      </p>
+      <h3 className="font-story mt-4 border-t border-dashed border-ink/30 pt-3 flex items-center gap-2 text-lg">
+        <Gem size={17} /> Pendants · {f.charms.length} of 6
+      </h3>
+      {!f.charms.length ? (
+        <p className="mt-1">The first chest holds a pendant for each brother.</p>
+      ) : (
+        (["nori", "miso"] as const).map((who) => (
+          <fieldset className="mt-2" key={who}>
+            <legend className="text-[.83rem] font-bold">
+              {TWIN_NAME[who]} · {JEWELS[f.worn[who]]?.[0] ?? "No pendant"}
+            </legend>
+            <div className="mt-1 flex gap-1 flex-wrap">
+              {[...f.charms, -1].map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  title={JEWELS[k]?.[0] ?? "Take off"}
+                  aria-label={TWIN_NAME[who] + " · " + (JEWELS[k]?.[0] ?? "Take off")}
+                  aria-pressed={f.worn[who] === k}
+                  className={
+                    "press w-9 h-9 border rounded-full grid place-items-center " +
+                    (f.worn[who] === k ? "border-ink bg-saffron" : "bg-white/55 border-ink/35")
+                  }
+                  onClick={() => island.wear(who, k)}
+                >
+                  {k < 0 ? "Off" : <Gem size={21} fill={JEWELS[k]![1]} strokeWidth={1.35} />}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        ))
+      )}
+      <h3 className="font-story mt-4 flex items-center gap-2 border-t border-dashed border-ink/30 pt-3 text-lg">
+        <Mail size={17} /> Letters · {f.notes.length} of {LETTERS.length}
+      </h3>
+      {!f.notes.length && <p className="mt-1">Watch for sea-green glass in the foam by camp.</p>}
+      {[...f.notes].reverse().map((k) => (
+        <blockquote key={k} className="mt-2 rounded-xl border border-ink/20 bg-white/45 p-3">
+          <p className="font-story text-base italic">“{LETTERS[k]![1]}”</p>
+          <footer className="mt-2 text-xs font-bold">— {LETTERS[k]![0]}</footer>
+        </blockquote>
+      ))}
+    </section>
+  );
+}
+export function DiscoveryCard({ island, open }: { island: Island; open: () => void }) {
+  const j = island.sim.journey;
+  if (j.phase !== "read" && j.phase !== "loot") return null;
+  const note = j.phase === "read" ? LETTERS[j.letter] : null;
+  return (
+    <div
+      data-hud-surface
+      className="absolute inset-x-0 flex justify-center top-[max(4.6rem,env(safe-area-inset-top))] max-[395px]:right-[3.8rem] max-[395px]:left-3 z-10"
+      role="status"
+    >
+      <button
+        type="button"
+        className="paper anim-rise pointer-events-auto max-h-[32dvh] overflow-y-auto rounded-2xl px-4 py-2 w-[min(89vw,24rem)] text-center leading-snug"
+        onClick={open}
+      >
+        {note ? (
+          <>
+            <span className="font-story italic text-[.94rem]">“{note[1]}”</span>
+            <span className="block mt-1 font-bold text-xs">— {note[0]} · All letters</span>
+          </>
+        ) : (
+          <>
+            <span className="block font-story">
+              +{j.coins} coins at {j.name}
+            </span>
+            <span className="text-xs font-bold">
+              {j.pair.map((k) => JEWELS[k]![0]).join(" & ")} · Try on
+            </span>
+          </>
+        )}
+      </button>
+    </div>
+  );
+}

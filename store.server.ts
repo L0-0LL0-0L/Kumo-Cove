@@ -1,3 +1,4 @@
+import { beatsForInterval } from "./contract";
 /** Private storage for rounds, slots and each brother's memory. Server only, service role. */
 import { z } from "zod";
 
@@ -72,7 +73,9 @@ export function createRoundStore(model: string): RoundStore {
           round: row.round,
           generatedAtMs: live ? Date.parse(row.generated_at!) : 0,
           interval: row.interval_seconds,
-          beats: live ? z.array(beatSchema).length(5).parse(row.beats) : [],
+          beats: live
+            ? z.array(beatSchema).length(beatsForInterval(row.interval_seconds)).parse(row.beats)
+            : [],
         },
         agentsById,
         nowMs,

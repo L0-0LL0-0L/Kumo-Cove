@@ -6,7 +6,9 @@ import type { Needs, TwinId } from "./types";
 import { WEATHER_LABEL, type WeatherChoice, type WeatherKind } from "./weather";
 import type { Island } from "./island";
 
-import { Telescope } from "lucide-react";
+import { DiscoveryCard } from "./Discoveries";
+import type { Mind, Want } from "./temperament";
+import { Bird, Sprout, Telescope, Compass, Mail } from "lucide-react";
 import { TalkBubble } from "./Talk";
 import { Journal, type JournalTab } from "./Journal";
 import {
@@ -88,8 +90,13 @@ export function Hud({ island }: { island: Island }) {
   const showObservatory =
     typeof window !== "undefined" &&
     new URLSearchParams(window.location.search).get("view") === "observatory";
-  const [open, setOpen] = useState<Open>(showObservatory ? "journal" : null);
-  const [tab, setTab] = useState<JournalTab>(showObservatory ? "observatory" : "story");
+  const showFinds =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("view") === "finds";
+  const [open, setOpen] = useState<Open>(showFinds || showObservatory ? "journal" : null);
+  const [tab, setTab] = useState<JournalTab>(
+    showFinds ? "finds" : showObservatory ? "observatory" : "story",
+  );
   const [hidden, setHidden] = useState(false);
   const [offerSun, setOfferSun] = useState(false);
   const swimming = s.activity === "swim";
@@ -190,7 +197,9 @@ export function Hud({ island }: { island: Island }) {
 
   return (
     <div ref={rootRef} className="pointer-events-none absolute inset-0 z-20 text-ink select-none">
-      {!open && !offerSun && <TalkBubble island={island} />}
+      {!open && !offerSun && !["loot", "read"].includes(island.sim.journey.phase) && (
+        <TalkBubble island={island} />
+      )}
       {offerSun && (
         <div
           className="paper pointer-events-auto absolute left-1/2 top-16 z-30 w-72 -translate-x-1/2 rounded-3xl p-4"
@@ -219,7 +228,7 @@ export function Hud({ island }: { island: Island }) {
         </div>
       )}
       {/* top left: clock, weather, sound */}
-      <div className="absolute left-3 top-3 flex items-start gap-2" data-hud-surface>
+      <div className="absolute left-3 top-3 z-[16] flex items-start gap-2" data-hud-surface>
         <div className="relative">
           <button
             type="button"
@@ -245,7 +254,7 @@ export function Hud({ island }: { island: Island }) {
             <div
               role="dialog"
               aria-label="Sky and time"
-              className="paper anim-drop pointer-events-auto absolute left-0 top-12 w-[17.5rem] rounded-3xl p-3.5"
+              className="paper anim-drop pointer-events-auto absolute left-0 top-12 w-[17.5rem] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-3xl p-3.5"
             >
               <p className="text-[0.68rem] font-extrabold tracking-[0.16em] text-ink-soft uppercase">
                 Weather
@@ -275,6 +284,52 @@ export function Hud({ island }: { island: Island }) {
                   />
                 ))}
               </div>
+              <p className="mt-3 text-[0.68rem] font-extrabold tracking-[0.16em] text-ink-soft uppercase">
+                Beach games
+              </p>
+              <div className="mt-1.5 grid gap-1.5">
+                {(
+                  [
+                    ["birds", "Call the bluebirds", Bird],
+                    ["duel", "Bamboo duel", Sprout],
+                    ["explore", "Find treasure", Compass],
+                    ["bottle", "A letter in a bottle", Mail],
+                  ] as const
+                ).map(([id, label, Icon]) => (
+                  <button
+                    key={id}
+                    id={id}
+                    type="button"
+                    className="press flex min-h-10 items-center gap-2 rounded-2xl border-[1.5px] border-ink/25 bg-white/50 px-3 py-2 text-[.84rem] font-extrabold hover:border-ink/70 hover:bg-white/80"
+                    onClick={() => {
+                      island.play(id);
+                      close();
+                    }}
+                  >
+                    <Icon
+                      size={19}
+                      color={id === "duel" ? "#438341" : "#167cae"}
+                      strokeWidth={2.5}
+                    />
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="press mt-2 w-full rounded-full bg-ink py-2 font-bold text-paper text-sm"
+                onClick={() => {
+                  setTab("finds");
+                  setOpen("journal");
+                }}
+              >
+                Map &amp; finds
+              </button>
+              {!island.sim.playWeather && (
+                <p className="mt-1.5 text-xs font-semibold text-ink-soft">
+                  Playing brings out the noon sun on your screen.
+                </p>
+              )}
               <div className="mt-3 flex items-center gap-2 border-t-[1.5px] border-dashed border-ink/35 pt-3">
                 <p className="min-w-0 flex-1 text-[0.76rem] leading-tight font-semibold text-ink-soft">
                   {natural
@@ -339,6 +394,11 @@ export function Hud({ island }: { island: Island }) {
         <div
           className="paper pointer-events-auto flex h-10 items-center rounded-full px-0.5"
           role="group"
+          style={
+            open === "clock" || open === "nori" || open === "miso"
+              ? { visibility: "hidden" }
+              : undefined
+          }
           aria-label="Camera"
         >
           {s.webgl && (
@@ -410,6 +470,15 @@ export function Hud({ island }: { island: Island }) {
         </button>
       </div>
 
+      {!open && !offerSun && (
+        <DiscoveryCard
+          island={island}
+          open={() => {
+            setTab("finds");
+            setOpen("journal");
+          }}
+        />
+      )}
       {open === "journal" && (
         <Journal
           island={island}
@@ -424,12 +493,14 @@ export function Hud({ island }: { island: Island }) {
       {/* bottom centre: what they are doing, and the twins */}
       <div
         data-cove-drawer={open === "journal" ? "open" : undefined}
+        style={open === "clock" ? { visibility: "hidden" } : undefined}
         className="absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-2 px-3"
       >
         {(open === "nori" || open === "miso") && (
           <TwinCard
             twin={open}
             needs={s.needs[open]}
+            mind={island.sim.life[open].mind}
             activity={s.activity}
             onHello={() => island.poke(open)}
             onStory={() => {
@@ -440,6 +511,7 @@ export function Hud({ island }: { island: Island }) {
         )}
         <p
           aria-live="polite"
+          style={open === "nori" || open === "miso" ? { display: "none" } : undefined}
           className="max-w-[min(92vw,34rem)] rounded-full border border-ink/25 bg-paper/85 px-3.5 py-1 text-center text-[0.8rem] leading-snug font-bold text-ink shadow-[1px_2px_0_0_color-mix(in_oklab,var(--ink)_18%,transparent)] backdrop-blur-sm"
         >
           <span id="action">{s.sentence}</span>
@@ -469,13 +541,34 @@ export function Hud({ island }: { island: Island }) {
   );
 }
 
+const wishLabel: Record<Want, string> = {
+  interlude: "a little time to himself",
+  explore: "a walk over the ridge",
+  bottle: "to check the tide for letters",
+  duel: "a round of Two Captains",
+  birds: "to race the bluebirds",
+  plant: "to tend the garden",
+  patch: "to mend the tent",
+  swim: "a dip in the blue pool",
+  toss: "to play catch",
+  tag: "a game of tag",
+  comb: "to search the beach",
+  bamboo: "a bite of bamboo",
+  rest: "a quiet rest",
+  fire: "to warm his paws",
+  rain: "shelter from the rain",
+  sleep: "a good sleep",
+  arches: "to visit the arches",
+};
 function TwinCard({
+  mind,
   twin,
   needs,
   activity,
   onHello,
   onStory,
 }: {
+  mind: Mind;
   twin: TwinId;
   needs: Needs;
   activity: string;
@@ -488,7 +581,7 @@ function TwinCard({
       role="dialog"
       aria-label={`${TWIN_NAME[twin]}`}
       data-hud-surface
-      className="paper anim-rise pointer-events-auto w-[min(92vw,21rem)] rounded-3xl p-3.5 sm:absolute sm:bottom-0 sm:left-3"
+      className="paper anim-rise pointer-events-auto max-h-[calc(100dvh-10.5rem)] overflow-y-auto w-[min(92vw,21rem)] rounded-3xl p-3.5 sm:absolute sm:bottom-0 sm:left-3"
     >
       <div className="flex items-start gap-3">
         <span className="shrink-0">
@@ -502,11 +595,21 @@ function TwinCard({
         </div>
       </div>
       <p
-        className={`font-story mt-3 border-l-[3px] pl-3 text-[0.95rem] leading-snug ${twin === "miso" ? "italic" : ""}`}
+        className={`font-story mt-3 [@media(max-height:620px)]:hidden border-l-[3px] pl-3 text-[0.95rem] leading-snug ${twin === "miso" ? "italic" : ""}`}
         style={{ borderColor: accent }}
       >
         {feelingLine(twin, needs, activity)}
       </p>
+      <div className="mt-2 rounded-2xl bg-ink/5 px-3 py-2 text-[.8rem] leading-snug">
+        <p className="font-extrabold">
+          {mind.mood} · {mind.zone}
+        </p>
+        <p className="font-semibold">He’d like {wishLabel[mind.wish]}.</p>
+        <div className="mt-1 flex flex-wrap gap-x-3 text-[.71rem] font-bold">
+          <span>Wants company {Math.round(mind.company * 100)}%</span>
+          <span>Confidence {Math.round(mind.confidence * 100)}%</span>
+        </div>
+      </div>
       <ul className="mt-3 space-y-1.5">
         {NEED_LABEL.map(([key, label]) => {
           const v = Math.round(needs[key] * 100);

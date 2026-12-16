@@ -1,4 +1,7 @@
 /** Ties the simulation, renderer, sound and local save together, and exposes a small store for the HUD. */
+import { mapPoint } from "./exploration";
+import type { P2 } from "./mathx";
+import type { Invitation } from "./types";
 import { TIME_PRESETS, type TimePreset } from "./clock";
 import { loadSave, writeSave } from "./persist";
 import { Simulation } from "./sim";
@@ -35,6 +38,8 @@ export class Island {
   readonly talk: Conversation;
   private disconnect: (() => void) | undefined;
   private waitingSun = false;
+  private playAfterSun: Invitation | null = null;
+  private placeAfterSun: P2 | undefined;
   private leftAt = 0;
   readAloud = false;
 
@@ -83,6 +88,11 @@ export class Island {
       this.sim.setWeather(weather);
     this.reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     this.state = this.read();
+    if (params.get("swim") === "1") this.swim(!this.sim.safeToSwim);
+    else if (params.get("explore") === "1") this.play("explore");
+    else if (params.get("bottle") === "1") this.play("bottle");
+    else if (params.get("duel") === "1") this.play("duel");
+    else if (params.get("birds") === "1") this.play("birds");
     if (import.meta.env.DEV) window.__island = this;
   }
 
@@ -130,6 +140,14 @@ export class Island {
 
   private advance(dt: number): void {
     if (document.hidden) return;
+    if (this.playAfterSun) {
+      if (this.sim.weatherChoice !== "clear" || this.sim.timeChoice !== "noon")
+        this.playAfterSun = null;
+      else if (this.sim.playWeather) {
+        this.sim.requestGame(this.playAfterSun, this.placeAfterSun);
+        this.playAfterSun = null;
+      }
+    }
     if (this.waitingSun) {
       if (this.sim.weatherChoice !== "clear" || this.sim.timeChoice !== "noon")
         this.waitingSun = false;
@@ -141,6 +159,7 @@ export class Island {
     this.talk.tick();
     for (let left = dt; left > 0.000001; left -= 1 / 40) this.sim.step(Math.min(left, 1 / 40));
     this.talk.tick();
+    if (this.sim.events.some((e) => e.type === "discovery")) this.save();
     this.engine?.frame(dt);
     if (!this.engine) this.sim.events.length = 0;
     this.sinceEmit += dt;
@@ -204,7 +223,27 @@ export class Island {
   getState = (): HudState => this.state;
 
   // --- actions the HUD calls ---------------------------------------------
+  wear(who: TwinId, id: number) {
+    const f = this.sim.life.finds;
+    if (id !== -1 && !f.charms.includes(id)) return;
+    f.worn[who] = id;
+    this.save();
+    this.emit();
+  }
+  play(id: Invitation, point?: P2) {
+    this.placeAfterSun = point ? mapPoint(...point) : undefined;
+    this.waitingSun = false;
+    this.playAfterSun = null;
+    if (this.sim.playWeather) this.sim.requestGame(id, this.placeAfterSun);
+    else {
+      this.sim.setWeather("clear");
+      this.sim.setTime("noon");
+      this.playAfterSun = id;
+    }
+    this.recenter();
+  }
   swim(sun = false) {
+    this.playAfterSun = null;
     if (sun) {
       this.sim.setWeather("clear");
       this.sim.setTime("noon");

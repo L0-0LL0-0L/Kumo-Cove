@@ -1,7 +1,7 @@
 CREATE TABLE public.bellwake_public (
   id integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   started_at timestamptz NOT NULL DEFAULT now(),
-  interval_seconds integer NOT NULL DEFAULT 300,
+  interval_seconds integer NOT NULL DEFAULT 60,
   generated_at timestamptz,
   source text NOT NULL DEFAULT 'waiting' CHECK (source IN ('ai', 'waiting')),
   round integer NOT NULL DEFAULT 0,
@@ -17,7 +17,7 @@ CREATE POLICY "Anyone can read the public island state" ON public.bellwake_publi
 CREATE TABLE public.bellwake_settings (
   id integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   enabled boolean NOT NULL DEFAULT false,
-  interval_minutes integer NOT NULL DEFAULT 5 CHECK (interval_minutes IN (1, 5, 15)),
+  interval_minutes integer NOT NULL DEFAULT 1 CHECK (interval_minutes IN (1, 5, 15)),
   test_rounds_left integer NOT NULL DEFAULT 0 CHECK (test_rounds_left >= 0),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -351,7 +351,7 @@ AS $body$
 BEGIN
   UPDATE public.bellwake_slots SET embedding_used = true
     WHERE id = p_slot AND status='claimed' AND ends_at>clock_timestamp()
-    AND NOT embedding_used AND interval_seconds>=300;
+    AND NOT embedding_used AND interval_seconds>=60;
   RETURN FOUND;
 END $body$;
 REVOKE ALL ON FUNCTION public.kumo_claim_embedding(bigint) FROM PUBLIC,anon,authenticated;

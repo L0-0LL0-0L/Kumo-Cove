@@ -56,6 +56,6 @@ if (
   /import\(\s*"\.\/?[^"]*"/g.test(page)
 )
   throw new Error("Export still references external resources.");
-const output = path.resolve(src, "Kumo-Cove-v1.1.html");
+const output = path.resolve(src, "Kumo-Cove-v1.2.html");
 fs.writeFileSync(output, page);
 console.log("Offline export written to", output);

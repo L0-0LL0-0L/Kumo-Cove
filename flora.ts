@@ -20,6 +20,7 @@ import {
   inland,
 } from "./world";
 
+import { coastPoint } from "./exploration";
 import { buildWreck } from "./wreck";
 import { Builder, V, blob, fromTriangles, leaf, mat4, mix, noise3, rock, tube } from "./geo";
 
@@ -284,7 +285,11 @@ function arches(f: FloraBuilders): void {
   one(2.15, 0.18, 517, 0.25);
   // Low tide pools and worn slabs along the back edge; the south terrace stays open.
   const rand = makeRng(731);
-  for (const [dx, dz, scale] of [[-3.8, -1.1, 0.3], [3.8, -0.5, 0.26], [-2.8, -2.5, 0.24]] as const)
+  for (const [dx, dz, scale] of [
+    [-3.8, -1.1, 0.3],
+    [3.8, -0.5, 0.26],
+    [-2.8, -2.5, 0.24],
+  ] as const)
     rockCluster(f, rand, ax + dx, az + dz, scale, 3);
   f.shades.push({ x: ax, z: ARCH_PILLAR_Z, r: 3.2, a: 0.28 });
 }
@@ -544,6 +549,32 @@ export function buildFlora(f: FloraBuilders): void {
   });
   rockCluster(f, outer, WRECK[0] + 2.6, WRECK[1] - 3.6, 1.15, 4);
   rockCluster(f, outer, WRECK[0] - 1.2, WRECK[1] + 4.2, 0.8, 3);
+  // The far coast has its own palm line, shell banks and low flowering dunes.
+  // Keep the outer strip of sand and the ridge trail open for the brothers.
+  const west = makeRng(3281);
+  for (let k = 0; k < 60; k++) {
+    const a = (TAU * k) / 60,
+      [x, z] = coastPoint(a, 8.9 + west() * 4.3);
+    if (x > -27 && Math.abs(z) < 24) continue;
+    const u = west();
+    if (u < 0.49) palm(f, west, x, z, Math.cos(a) * 1.1, Math.sin(a) * 1.4, 4.4 + west() * 3.3, 8);
+    else if (u < 0.74) broadPlant(f, west, x, z, 1.2, 5);
+    else rockCluster(f, west, x, z, 0.49 + west() * 0.51, 3);
+    const [sx, sz] = coastPoint(a, 2 + west() * 0.65);
+    for (let n = 0; n < 6; n++) {
+      const dx = sx + west() - 0.5,
+        dz = sz + west() - 0.5;
+      f.solid.add(blob([0.095, 0.043, 0.075], 0), {
+        m: mat4(dx, heightAt(dx, dz) + 0.023, dz, west() * 5, 0.45 + west()),
+        color: ["#ffb390", "#fff6d6", "#77d7ca", "#bc8574"][n % 4]!,
+      });
+    }
+    if (k % 3 === 0)
+      f.solid.add(starfish(), {
+        m: mat4(sx, heightAt(sx, sz) + 0.027, sz, west() * 3),
+        color: "#fa7851",
+      });
+  }
   buildWreck(f);
 }
 

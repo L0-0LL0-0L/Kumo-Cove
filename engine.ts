@@ -7,6 +7,9 @@ import { waterTrails } from "./spray";
 import { inLagoon, seaSurface, TENT_FRONT, heightAt, sheltered, WRECK_LOOKOUT } from "./world";
 
 import type { Ambience } from "./audio";
+import { createSongbirds } from "./songbirds";
+import { createTreasure } from "./treasure";
+import { createCaptains } from "./captains";
 import { CameraRig } from "./camera";
 import { createProjects } from "./garden";
 import { createCamp, type Camp } from "./camp";
@@ -46,6 +49,9 @@ export class Engine {
   private sky = new Sky();
   private sea: Sea;
   private camp: Camp;
+  private songbirds: ReturnType<typeof createSongbirds>;
+  private treasure: ReturnType<typeof createTreasure>;
+  private captains: ReturnType<typeof createCaptains>;
   private projects: ReturnType<typeof createProjects>;
   private critters: Critters;
   private sealife: SeaLife;
@@ -173,6 +179,10 @@ export class Engine {
     const shades = createContactShadows(builders.shades);
     this.scene.add(shades.mesh);
     this.disposables.push(shades, shades.mesh);
+    this.songbirds = createSongbirds(this.mats, shades.mesh);
+    this.captains = createCaptains(this.mats);
+    this.scene.add(this.songbirds.group, this.captains.group);
+    this.disposables.push(this.songbirds, this.captains);
     for (let i = 0; i < 2; i++) {
       const m = new THREE.Mesh(shades.mesh.geometry, shades.mesh.material);
       m.renderOrder = 1;
@@ -204,6 +214,9 @@ export class Engine {
     this.pandas = { nori: new PandaRig("nori", this.mats), miso: new PandaRig("miso", this.mats) };
     this.scene.add(this.pandas.nori.root, this.pandas.miso.root);
     this.disposables.push(this.pandas.nori, this.pandas.miso);
+    this.treasure = createTreasure(this.mats, this.pandas.nori, this.pandas.miso);
+    this.scene.add(this.treasure.group);
+    this.disposables.push(this.treasure);
 
     const ob = new Builder(12);
     ob.add(
@@ -434,7 +447,7 @@ export class Engine {
         swim,
         surface,
         phase,
-        speaking: sim.speaking === twin.id,
+        speaking: sim.speaking === twin.id && twin.dive < 0.15,
         ground: heightAt(twin.x, twin.z) + (sheltered(twin.x, twin.z) ? 0.045 : 0),
         brotherHead: other.headWorld,
         camera: camPos,
@@ -462,6 +475,9 @@ export class Engine {
     });
 
     for (const ev of sim.events.splice(0)) {
+      if (ev.type === "discovery") this.ambience.discovery(ev.kind);
+      if (ev.type === "wood") this.ambience.wood(ev.sound, ev.index);
+      if (ev.type === "chirp") this.ambience.chirp(ev.call);
       if (ev.type === "splash") this.ambience.splash();
       if (ev.type === "bell") {
         this.camp.ring(ev.count === 2 ? 1.3 : 1);
@@ -470,6 +486,9 @@ export class Engine {
         this.ambience.pat();
       }
     }
+    this.songbirds.update(sim.flock, this.calm);
+    this.treasure.update(sim, time, night, this.calm);
+    this.captains.update(sim, nori, miso, this.calm);
     this.projects.update(sim.life.camp, dt);
     this.camp.update(dt, time, night, w.rain, wind.uWind.value, this.windDir);
     this.critters.update(dt, time, night, this.tide, sim.twins, this.calm);
@@ -503,7 +522,57 @@ export class Engine {
           : Math.hypot(this.mid.x - WRECK_LOOKOUT[0], this.mid.z - WRECK_LOOKOUT[1]) < 3
             ? -Math.PI / 2
             : null;
-    this.rig.update(dt, this.mid, lateral * 0.85 + depth * 0.25, this.calm, time);
+    if (sim.gamePhase === "grove" && this.mid.z < -5.5) this.rig.hintAz = 0.49;
+    const j = sim.journey;
+    const far = Math.hypot(this.mid.x, this.mid.z) > 12;
+    this.rig.hike = damp(
+      this.rig.hike,
+      (j.walking && j.age > 0.7) || (far && !j.busy) ? 1 : 0,
+      2.5,
+      dt,
+    );
+    const arrival =
+      j.phase === "trail"
+        ? 1 -
+          smoothstep(
+            1.8,
+            8.5,
+            Math.hypot(this.mid.x - j.destination[0], this.mid.z - j.destination[1]),
+          )
+        : 1;
+    if (j.busy && j.phase !== "home" && arrival > 0) this.rig.hintAz = j.az * arrival;
+    this.rig.inspect = damp(this.rig.inspect, j.busy && !j.walking ? 1 : 0, 3.7, dt);
+    let span = lateral * 0.85 + depth * 0.25;
+    const flock = sim.flock;
+    const watching = sim.activity === "birds" && flock.visible;
+    this.rig.birds = damp(this.rig.birds, watching ? 1 : 0, 3.9, dt);
+    if (watching) {
+      let x = 0,
+        z = 0,
+        y = 0,
+        count = 0;
+      let lo = -lateral / 2,
+        hi = lateral / 2;
+      for (const b of flock.birds) {
+        const weight = 1 - smoothstep(1.15, 3.3, b.lift);
+        if (b.motion === "away" || !weight) continue;
+        const dx = b.x - this.mid.x,
+          dz = b.z - this.mid.z;
+        const across = (dx * camRightX + dz * camRightZ) * weight;
+        hi = Math.max(hi, across);
+        lo = Math.min(lo, across);
+        x += dx * weight;
+        z += dz * weight;
+        y += b.lift * weight;
+        count += weight;
+      }
+      const k = 1 / Math.max(2.4, count);
+      this.mid.x += x * k * 0.47;
+      this.mid.z += z * k * 0.47;
+      this.mid.y += y * k * 0.5 - 0.12;
+      span = Math.max(span, (hi - lo) * 1.19 + 0.43, flock.chasing ? 3.25 : 2.15);
+    }
+    this.rig.update(dt, this.mid, span, this.calm, time);
     this.rain.update(dt, w.rain, w.wind, this.windDir, this.rig.camera, this.rig.target, this.tide);
 
     // shadows follow what the camera looks at

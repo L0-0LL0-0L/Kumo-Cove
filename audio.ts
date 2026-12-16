@@ -88,6 +88,33 @@ export class Ambience {
     osc.start(t);
     osc.stop(t + duration + 0.04);
   }
+  discovery(kind: "coins" | "letter") {
+    if (kind === "coins")
+      for (const [i, n] of [659, 880, 1109, 1318, 1760].entries()) {
+        this.tone(n, n * 1.002, 0.046, 0.44, i * 0.104);
+        this.tone(n * 2, n * 2.01, 0.012, 0.21, i * 0.104);
+      }
+    else {
+      this.tone(320, 820, 0.067, 0.088);
+      this.tone(880, 887, 0.028, 0.41, 0.24);
+      this.tone(1174, 1174, 0.025, 0.53, 0.51);
+    }
+  }
+  chirp(call: "arrive" | "answer" | "farewell") {
+    const f = call === "answer" ? 2130 : call === "farewell" ? 1740 : 1950;
+    this.tone(f, f * 1.38, 0.026, 0.125);
+    this.tone(f * 1.42, f * 1.09, 0.024, 0.148, 0.135);
+    if (call !== "answer") {
+      this.tone(f * 0.91, f * 1.19, 0.019, 0.097, 0.47);
+      this.tone(f * 1.15, f * 1.39, 0.02, 0.128, 0.59);
+    }
+  }
+  wood(sound: "snap" | "tap", i: number) {
+    const f = (i % 2 ? 742 : 570) * (sound === "snap" ? 1.5 : 1);
+    this.tone(f, f * 0.91, 0.068, 0.094);
+    this.tone(f * 2.51, f * 2.18, 0.034, 0.062);
+    if (sound === "snap") this.tone(1240, 462, 0.043, 0.051, 0.046);
+  }
   splash(strength = 1) {
     if (!this.enabled || !this.ctx) return;
     const ctx = this.ctx;

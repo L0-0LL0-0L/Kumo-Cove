@@ -9,10 +9,12 @@ import { BellIcon, CloseIcon, Motif, PandaFace } from "./symbols";
 import { Observatory } from "./Observatory";
 import { TalkLog } from "./Talk";
 import type { Island } from "./island";
-export type JournalTab = "observatory" | "talk" | "story" | "memories" | "visiting";
+import { Discoveries } from "./Discoveries";
+export type JournalTab = "finds" | "observatory" | "talk" | "story" | "memories" | "visiting";
 
 const TABS: { id: JournalTab; label: string }[] = [
   { id: "story", label: "Story" },
+  { id: "finds", label: "Map & finds" },
   { id: "memories", label: "Memories" },
   { id: "observatory", label: "Observatory" },
   { id: "talk", label: "Talk" },
@@ -109,6 +111,7 @@ export function Journal({ island, tab, onTab, onClose, memories, onRingBell }: P
         tabIndex={0}
         className="journal-scroll min-h-0 flex-1 overflow-y-auto px-5 pb-6 pt-4 outline-hidden"
       >
+        {tab === "finds" && <Discoveries island={island} close={onClose} />}
         {tab === "observatory" && <Observatory island={island} />}
         {tab === "story" && (
           <div className="space-y-8">

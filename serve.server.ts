@@ -34,7 +34,7 @@ createServer(async (req, res) => {
               generatedAtMs: 0,
               source: "waiting",
               round: 0,
-              intervalSeconds: 300,
+              intervalSeconds: 60,
               beats: [],
               recent: [],
             };

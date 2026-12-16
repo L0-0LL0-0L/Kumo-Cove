@@ -4,6 +4,11 @@ import type { Simulation } from "./sim";
 
 export const choices = [
   "patch",
+  "interlude",
+  "explore",
+  "bottle",
+  "duel",
+  "birds",
   "plant",
   "swim",
   "toss",
@@ -97,7 +102,7 @@ export function parseWorld(x: unknown): Snapshot | null {
     x.generatedAtMs < x.startedAtMs ||
     !x.round ||
     !Array.isArray(x.beats) ||
-    x.beats.length !== 5
+    x.beats.length !== (x.intervalSeconds === 60 ? 1 : 5)
   )
     return null;
   out.generatedAtMs = x.generatedAtMs;
@@ -122,6 +127,28 @@ export function parseWorld(x: unknown): Snapshot | null {
 
 type Pair = [TwinId, string, string];
 const island: Record<ActivityId, Pair[]> = {
+  explore: [
+    [
+      "miso",
+      "The other side of the island smells different.",
+      "It’s the same sea. Just a different wind.",
+    ],
+    ["nori", "I’ll mark our way back with little stones.", "I’ll mark it with big ones!"],
+  ],
+  bottle: [
+    ["nori", "Something green is bobbing in the waves.", "There’s paper inside! Look!"],
+    ["miso", "Do you think the sea can read?", "I think it’s very good at delivering letters."],
+  ],
+  duel: [
+    ["miso", "Two sticks, two captains. Ready?", "Only if we bow first, Captain."],
+    ["nori", "Remember the sound of our bell?", "One tap for me. One for you!"],
+    ["miso", "Can I be the captain this time?", "We both can. It’s a very big sea."],
+  ],
+  birds: [
+    ["miso", "Nori, quick! Three little bits of sky!", "Slow paws. Let them land first."],
+    ["nori", "That little blue one keeps looking back.", "She wants us to play chase!"],
+    ["miso", "I bet I can outrun the tiny one.", "Until she remembers she has wings."],
+  ],
   patch: [
     ["nori", "Can you hold that end for seven seconds?", "I can do eight if you ask nicely!"],
     ["miso", "My knot looks like a crab.", "Good. Crabs are hard to shake loose."],
@@ -233,6 +260,14 @@ export class Conversation {
       snap.serverTimeMs - snap.generatedAtMs < snap.intervalSeconds * 1000
     ) {
       this.sim.life.camp = { ...snap.observatory.life.camp };
+      this.sim.receiveDiscoveries(snap.observatory.life.finds);
+      for (const who of ["nori", "miso"] as const) {
+        const fresh = snap.observatory.life[who].mind,
+          local = this.sim.life[who].mind;
+        if (local.decisions < 10 && fresh.decisions > local.decisions && !this.sim.manualGame) {
+          this.sim.life[who].mind = { ...fresh };
+        }
+      }
     }
     this.lastGood = snap.serverTimeMs;
     this.lastSnapshotRound = snap.round;
@@ -304,7 +339,8 @@ export class Conversation {
         ? "Island stories · Local"
         : "Island stories · Offline";
     if (act !== this.activity) {
-      this.clear();
+      // Let the answer finish if the outing changes during this exchange.
+      if (!a || this.said !== a.key || this.followRound !== a.round || sim.manualGame) this.clear();
       this.changed = t;
       this.activity = act;
       this.due = t + (act === "swim" ? 7.15 : act === "bell" ? 0.85 : 1.35);
@@ -326,7 +362,8 @@ export class Conversation {
       }
       return;
     }
-    if (a) {
+    // A local visit can take place between two hosted choices.
+    if (a && !sim.manualGame) {
       if (
         sim.activeDecision === a.key &&
         this.said !== a.key &&
@@ -340,6 +377,8 @@ export class Conversation {
       return;
     }
     if (t < this.due || act === "interlude" || act === "sleep") return;
+    if (act === "birds" && (!sim.flock.visible || sim.flock.age < 0.7 || sim.flock.departing))
+      return;
     const pairs = island[act],
       n = this.counters.get(act) ?? 0;
     this.counters.set(act, n + 1);
@@ -373,7 +412,7 @@ export class Conversation {
       }
     };
     document.addEventListener("visibilitychange", poll);
-    const cadence = window.setInterval(poll, 20000);
+    const cadence = window.setInterval(poll, 10000);
     void poll();
     return () => {
       document.removeEventListener("visibilitychange", poll);

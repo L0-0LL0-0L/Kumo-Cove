@@ -179,7 +179,7 @@ AS $body$
 BEGIN
   UPDATE public.bellwake_slots SET embedding_used = true
     WHERE id = p_slot AND status='claimed' AND ends_at>clock_timestamp()
-    AND NOT embedding_used AND interval_seconds>=300;
+    AND NOT embedding_used AND interval_seconds>=60;
   RETURN FOUND;
 END $body$;
 REVOKE ALL ON FUNCTION public.kumo_claim_embedding(bigint) FROM PUBLIC,anon,authenticated;

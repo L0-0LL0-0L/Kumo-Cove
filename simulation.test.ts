@@ -394,7 +394,8 @@ describe("the cove", () => {
         before[i] = [t.x, t.z];
         if (sim.tide - heightAt(t.x, t.z) > 0.2) {
           expect(inLagoon(t.x, t.z)).toBe(true);
-          expect(sim.tide - heightAt(t.x, t.z)).toBeLessThan(1.26);
+          expect(sim.tide - heightAt(t.x, t.z)).toBeLessThan(t.x < 8.85 ? 1.26 : 1.72);
+          expect(t.x).toBeLessThan(11.65);
           wet.add(t.id);
         }
         if (t.gesture === "splash") beats.add(t.id);
@@ -473,4 +474,122 @@ describe("Kumo Cove projects", () => {
       expect(sim.serialize().life?.camp).toEqual(camp);
     },
   );
+});
+
+describe("games on the sand", () => {
+  function sunny() {
+    const s = new Simulation({ seed: 46 });
+    s.setTime("noon");
+    s.setWeather("clear");
+    return s;
+  }
+  it("visits the beach and plays Two Captains autonomously in sunshine", () => {
+    const sim = sunny();
+    const visits = new Set<ActivityId>();
+    run(sim, 180, () => visits.add(sim.activity));
+    expect(visits.has("duel") && visits.has("birds")).toBe(true);
+    expect(sim.life.events.some((e) => e.kind === "birds")).toBe(true);
+    expect(sim.life.events.some((e) => e.kind === "duel")).toBe(true);
+  });
+  it("lands three birds, lets them peck and hop, then chases them to takeoff", () => {
+    const sim = sunny(),
+      flock = sim.flock;
+    sim.requestBirds();
+    const phases = flock.birds.map(() => new Set<string>()),
+      running = new Set<string>();
+    let first = -1,
+      last = -1,
+      airborne = 0,
+      under = 0,
+      alertDistance = 99,
+      pecks = 0;
+    run(sim, 25, () => {
+      if (flock.chasing) for (const t of sim.twins) if (t.speed > 1.2) running.add(t.id);
+      for (const b of flock.birds) {
+        const seen = phases[b.index]!;
+        if (!seen.has("flutter") && b.motion === "flutter" && alertDistance === 99)
+          alertDistance = Math.min(...sim.twins.map((t) => dist(t.x, t.z, b.x, b.z)));
+        seen.add(b.motion);
+        if (b.motion === "away") continue;
+        if (b.peck > 0.5) pecks++;
+        if (b.motion === "leaving") {
+          if (first < 0) first = sim.elapsed;
+          last = sim.elapsed;
+          airborne = Math.max(airborne, b.lift);
+        }
+        under = Math.min(under, b.y - heightAt(b.x, b.z));
+      }
+    });
+    for (const seen of phases)
+      expect([...seen]).toEqual(
+        expect.arrayContaining(["arriving", "perched", "hop", "flutter", "leaving", "away"]),
+      );
+    expect(under).toBeGreaterThanOrEqual(-1e-6);
+    expect(airborne).toBeGreaterThan(3);
+    expect(pecks).toBeGreaterThan(5);
+    expect(last - first).toBeLessThan(4.4);
+    expect(alertDistance).toBeLessThan(1.26);
+    expect([...running].sort()).toEqual(["miso", "nori"]);
+    expect(flock.visible).toBe(false);
+    expect(sim.memories.filter((e) => e.kind === "birds")).toHaveLength(1);
+    expect(sim.life.nori.practice.birds).toBe(1);
+    expect(sim.life.miso.practice.birds).toBe(1);
+  });
+  it("snaps two stems, carries one apiece and puts them down after six taps", () => {
+    const sim = sunny();
+    sim.requestGame("duel");
+    const phases = new Set<string>();
+    const wood: string[] = [];
+    let carried = 0;
+    run(sim, 25, () => {
+      phases.add(sim.gamePhase);
+      if (sim.gamePhase === "carry" && sim.twins.every((t) => t.carry === "stick" && t.speed > 0.8))
+        carried++;
+      for (const e of sim.events.splice(0)) if (e.type === "wood") wood.push(e.sound);
+    });
+    expect([...phases]).toEqual(["grove", "carry", "bow", "taps", "lower", "laugh", "off"]);
+    expect(wood).toEqual(["snap", "snap", ...Array(6).fill("tap")]);
+    expect(carried).toBeGreaterThan(35);
+    expect(sim.twins.every((t) => t.carry !== "stick")).toBe(true);
+    expect(sim.life.events.filter((e) => e.kind === "duel")).toHaveLength(1);
+    expect(sim.life.camp.cuttings).toBe(0);
+  });
+  for (const activity of ["duel", "birds"] as const) {
+    it("releases props and clears a " + activity + " game when interrupted", () => {
+      const sim = sunny();
+      sim.requestGame(activity);
+      run(sim, 8);
+      expect(sim.activity).toBe(activity);
+      if (activity === "birds") sim.setWeather("rain");
+      else {
+        sim.tapBell();
+        sim.tapBell();
+      }
+      run(sim, 4);
+      expect(sim.twins.every((t) => t.carry !== "stick")).toBe(true);
+      expect(sim.flock.visible).toBe(false);
+      expect(sim.life.events.some((e) => e.kind === activity)).toBe(false);
+    });
+    it("prevents a night " + activity + " proposal from recording a memory", () => {
+      const sim = sunny();
+      sim.setTime("night");
+      sim.plan(activity, 60, "night");
+      run(sim, 35);
+      expect(sim.life.events.some((e) => e.kind === activity)).toBe(false);
+      expect(sim.decisionCount).toBe(0);
+    });
+    it("keeps the hosted " + activity + " choice and plays the following beat", () => {
+      const sim = sunny();
+      sim.plan(activity, 60, "one", "miso");
+      run(sim, 8);
+      expect(sim.activeDecision).toBe("one");
+      sim.plan("tag", 55, "two", "nori");
+      run(sim, 19);
+      expect(sim.life.events.find((e) => e.kind === activity)).toMatchObject({
+        decision: true,
+        who: "miso",
+      });
+      expect(sim.decisionCount).toBe(2);
+    });
+  }
 });

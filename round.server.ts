@@ -1,5 +1,6 @@
 /** One round: Nori and Miso each get their own generation, and both decisions are used. */
 import {
+  beatsForInterval,
   mergeBeats,
   otherBrother,
   parseAgentOutput,
@@ -42,7 +43,7 @@ export interface RoundStore {
   fail(slotId: number, reason: string): Promise<void>;
 }
 
-export type Generate = (system: string, user: string) => Promise<string>;
+export type Generate = (system: string, user: string, count: number) => Promise<string>;
 
 export type RoundResult =
   { status: "skipped" } | { status: "ok"; round: number } | { status: "failed"; reason: string };
@@ -74,6 +75,61 @@ function nextState(
  * Runs one round. Never retries: a failed or malformed generation still counts against the
  * interval's two calls, the slot is marked failed and the last good round stays published.
  */
+/** Weigh proposals using the two latest observations. The speaking order stays
+ * intact. Environment and personal priorities can change who leads each outing. */
+export function agree(
+  first: Brother,
+  left: AgentOutput,
+  right: AgentOutput,
+  agents: Record<Brother, AgentState>,
+  sky: Moment[],
+): Beat[] {
+  const plan = mergeBeats(first, left, right),
+    second = otherBrother(first);
+  if (!agents.nori.observed?.mind || !agents.miso.observed?.mind) return plan;
+  let last: Activity | undefined;
+  let prior: Brother | undefined;
+  for (const [i, b] of plan.entries()) {
+    const scene = sky[i]!;
+    const score = (who: Brother, k: Activity) => {
+      const a = agents[who],
+        m = a.observed!.mind!,
+        n = a.needs;
+      let v = (k === m.wish ? 1.4 : 0) + 0.28 * m.confidence;
+      if (scene.weather === "rain") v += k === "rain" ? 9 : k === "sleep" || k === "fire" ? 1 : -4;
+      if (scene.light === "night") v += k === "sleep" ? 8 : k === "fire" ? 3 : -5;
+      if (k === "arches" && !scene.causewayOpen) v -= 10;
+      if ((k === "rain" && scene.weather !== "rain") || (k === "sleep" && scene.light !== "night"))
+        v -= 6;
+      if (k === "bamboo") v += (100 - n.food) * 0.021;
+      if (k === "rest") v += (100 - n.energy) * 0.024;
+      if (k === "fire") v += (100 - n.warmth) * 0.021;
+      if (k === "interlude") v += (0.65 - m.company) * 3;
+      if (["tag", "birds", "duel", "swim", "toss"].includes(k))
+        v += (100 - n.play) * 0.014 + (m.mood === "Playful" ? 0.85 : 0);
+      if (["explore", "bottle", "comb", "arches"].includes(k))
+        v += (m.mood === "Curious" ? 0.89 : 0) + (m.zone === "surf" ? 0.24 : 0);
+      if (last === k) v -= 1.14;
+      if (prior === who) v -= 0.61;
+      return v;
+    };
+    const k = left.beats[i]!.activity,
+      h = right.beats[i]!.activity;
+    const pair = (who: Brother, choice: Activity) => {
+      const share = agents[who].observed!.mind!.company * 0.55;
+      return (1 - share) * score(who, choice) + share * score(otherBrother(who), choice);
+    };
+    const diff = pair(first, k) - pair(second, h);
+    if (Math.abs(diff) > 0.075 && k !== h) {
+      b.activity = diff > 0 ? k : h;
+      b.leader = diff > 0 ? first : second;
+    }
+    last = b.activity;
+    prior = b.leader;
+  }
+  return plan;
+}
+
 export async function runRound(
   store: RoundStore,
   generate: Generate,
@@ -87,10 +143,11 @@ export async function runRound(
     const initiator: Brother = round % 2 === 1 ? "nori" : "miso";
     const responder = otherBrother(initiator);
     const now = momentAt(worldSeconds(nowMs, world.startedAtMs));
+    const count = beatsForInterval(slot.intervalSeconds);
     const base = {
       now,
       forecast: forecast(nowMs, world.startedAtMs, slot.intervalSeconds),
-      beatSeconds: slot.intervalSeconds / 5,
+      beatSeconds: slot.intervalSeconds / count,
       place: world.lastActivity ? PLACE[world.lastActivity] : PLACE.toss,
       recent: world.recent,
     };
@@ -99,14 +156,14 @@ export async function runRound(
       if (!(await store.useCall(slot.slotId))) throw new RoundFailure("call_budget_spent");
       const state = world.agents[who];
       const user = buildUser({ ...base, who, state, ...(proposal ? { proposal } : {}) });
-      const out = parseAgentOutput(await generate(buildSystem(who), user));
+      const out = parseAgentOutput(await generate(buildSystem(who), user, count), count);
       if (!out) throw new RoundFailure(`malformed_${who}`);
       return out;
     };
 
     const first = await ask(initiator);
     const second = await ask(responder, first);
-    const beats = mergeBeats(initiator, first, second);
+    const beats = agree(initiator, first, second, world.agents, base.forecast);
     const outputs =
       initiator === "nori" ? { nori: first, miso: second } : { nori: second, miso: first };
     const saved = await store.commit({

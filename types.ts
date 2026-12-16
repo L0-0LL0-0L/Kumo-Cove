@@ -10,6 +10,9 @@ export type Gesture =
   | "windup"
   | "throw"
   | "catch"
+  | "pluckStick"
+  | "duel"
+  | "lower"
   | "hold"
   | "bend"
   | "pluck"
@@ -28,7 +31,7 @@ export type Gesture =
   | "stretch";
 export type LookMode = "ahead" | "brother" | "viewer" | "orange" | "point";
 export type Reaction = "none" | "shy" | "hop" | "sleepy";
-export type Carry = "none" | "bamboo" | "cup";
+export type Carry = "none" | "bamboo" | "stick" | "cup";
 
 export interface Needs {
   hunger: number;
@@ -48,6 +51,8 @@ export interface Twin {
   posture: Posture;
   gesture: Gesture;
   gestureT: number;
+  /** 0 at the surface, 1 at the bottom of a duck dive. */
+  dive: number;
   look: LookMode;
   lookX: number;
   lookY: number;
@@ -74,7 +79,12 @@ export interface Orange {
   z: number;
 }
 
+export type Invitation = "explore" | "bottle" | "birds" | "duel";
 export type ActivityId =
+  | "explore"
+  | "bottle"
+  | "duel"
+  | "birds"
   | "plant"
   | "patch"
   | "swim"
@@ -106,4 +116,7 @@ export type SimEvent =
   | { type: "catch" }
   | { type: "tag" }
   | { type: "poke"; who: TwinId }
+  | { type: "wood"; sound: "snap" | "tap"; index: number }
+  | { type: "chirp"; call: "arrive" | "answer" | "farewell" }
+  | { type: "discovery"; kind: "coins" | "letter" }
   | { type: "memory" };

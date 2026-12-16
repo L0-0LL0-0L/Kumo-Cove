@@ -5,6 +5,7 @@
 import * as THREE from "three";
 
 import { angleDiff, clamp, damp, makeRng, smoothstep } from "./mathx";
+import { playBeat } from "./play";
 import type { Twin, TwinId } from "./types";
 
 import { Builder, V, blob, fromTriangles, mat4, mix, tube } from "./geo";
@@ -203,6 +204,7 @@ export class PandaRig {
   readonly centreWorld = new THREE.Vector3();
   private lip: THREE.Mesh;
   private pelvis = new THREE.Group();
+  readonly neck = new THREE.Group();
   private torso: THREE.Mesh;
   private chest = new THREE.Group();
   private head = new THREE.Group();
@@ -275,7 +277,7 @@ export class PandaRig {
     this.pawR.position.set(0, -0.27, 0.035);
     const scarf = mesh(buildScarf(look));
     scarf.position.set(0, 0.075, 0);
-    this.chest.add(this.armL, this.armR, scarf, this.head);
+    this.chest.add(this.neck, this.armL, this.armR, scarf, this.head);
 
     this.head.position.set(0, 0.275, 0.012);
     this.head.rotation.order = "YXZ";
@@ -572,7 +574,7 @@ export class PandaRig {
       default:
         break;
     }
-    if (twin.carry !== "none" && g === "none") {
+    if (twin.carry !== "none" && twin.carry !== "stick" && g === "none") {
       T.armLX = -1.0;
       T.armLO = -0.1;
     }
@@ -651,14 +653,21 @@ export class PandaRig {
       const mix = (a: number, b: number) => a + (b - a) * wet;
       const big = twin.gesture === "splash";
       const stroke = big ? Math.sin(twin.gestureT * 15) : Math.sin(phase);
-      const tilt = 1.09 + 0.043 * Math.cos(phase * 2);
-      T.hipY = mix(T.hipY, -0.012 + 0.024 * Math.sin(phase * 2));
+      const dive = twin.dive,
+        tilt = 1.09 + 0.52 * dive + 0.043 * Math.cos(phase * 2);
+      T.hipY = mix(T.hipY, -0.012 - 0.51 * dive + 0.024 * Math.sin(phase * 2));
       T.pitch = mix(T.pitch, tilt);
       T.roll = mix(T.roll, 0.105 * Math.sin(phase));
-      T.headPitch = mix(T.headPitch, -tilt - 0.072 + 0.055 * Math.sin(phase));
-      T.headYaw = mix(T.headYaw, Math.min(0.74, Math.max(-0.74, T.headYaw)));
-      T.armLX = mix(T.armLX, big ? -2.95 + 0.74 * stroke : -2.15 + 0.91 * stroke);
-      T.armRX = mix(T.armRX, big ? -2.95 + 0.74 * stroke : -2.15 - 0.91 * stroke);
+      T.headPitch = mix(T.headPitch, -tilt - 0.072 + 0.69 * dive + 0.055 * Math.sin(phase));
+      T.headYaw = mix(T.headYaw, Math.min(0.74, Math.max(-0.74, T.headYaw)) * (1 - dive));
+      T.armLX = mix(
+        T.armLX,
+        big ? -2.95 + 0.74 * stroke : -2.15 - 0.74 * dive + (0.91 - 0.38 * dive) * stroke,
+      );
+      T.armRX = mix(
+        T.armRX,
+        big ? -2.95 + 0.74 * stroke : -2.15 - 0.74 * dive - (0.91 - 0.38 * dive) * stroke,
+      );
       T.armLO = mix(T.armLO, 0.61 + 0.49 * Math.cos(phase));
       T.armRO = mix(T.armRO, 0.61 - 0.49 * Math.cos(phase));
       T.legLX = mix(T.legLX, 0.45 - 0.5 * Math.sin(phase));
@@ -674,6 +683,53 @@ export class PandaRig {
       0.005 + 0.017 * (1 + Math.sin(time * (this.id === "nori" ? 21 : 26))) * 0.5,
       0.009,
     );
+    if (g === "pluckStick" || twin.carry === "stick") {
+      const miso = this.id === "miso";
+      let x = -1.21 + 0.09 * Math.sin(twin.stride * 6),
+        out = 0.37;
+      if (g === "pluckStick") {
+        const bend = smoothstep(0.29, 0.82, gt),
+          pull = smoothstep(0.94, 1.23, gt);
+        x = -1.61 + 0.29 * bend - 0.46 * pull;
+        out = 0.055 + 0.26 * pull;
+        T.pitch = 0.055 * (1 - pull) - 0.165 * pull;
+        T.headRoll = side * 0.11;
+        hop += Math.sin(Math.PI * pull) * 0.054;
+      } else if (g === "lower") {
+        const bow = smoothstep(0, 0.48, gt);
+        T.pitch = 0.39 * bow;
+        T.headPitch += bow * 0.18;
+        x = -1.27 + 0.52 * bow;
+        out = 0.24;
+      } else if (g === "duel") {
+        const { reach, wind, leads, skip } = playBeat(gt, miso);
+        const bounce = Math.sin(gt * 4 + (miso ? 0 : 1)) * 0.5 + 0.5;
+        T.pitch = -0.06 - 0.1 * wind + reach * (leads ? 0.16 : 0.095);
+        T.roll = side * (0.04 - 0.09 * wind + 0.056 * skip);
+        T.hipY -= 0.024 * (wind + bounce);
+        T.legLX += 0.16 * skip;
+        T.legRX -= 0.2 * skip;
+        T.headRoll += side * 0.115 * (1 - reach);
+        x = -1.17 - 0.28 * reach - 0.84 * wind - 0.11 * bounce;
+        out = 0.23 + 0.24 * wind - 0.14 * reach;
+        hop += 0.081 * skip + 0.019 * bounce;
+        if (miso) {
+          T.armRX = -0.55 + 0.71 * reach;
+          T.armRO = 0.77 + 0.23 * wind;
+        } else {
+          T.armLX = -0.47 + 0.68 * reach;
+          T.armLO = 0.69 + 0.23 * wind;
+        }
+        quick = 26;
+      }
+      if (miso) {
+        T.armLX = x;
+        T.armLO = out;
+      } else {
+        T.armRX = x;
+        T.armRO = out;
+      }
+    }
     // --- damp joints toward the pose ----------------------------------
     const c = this.cur;
     for (const k of POSE_KEYS) {
@@ -682,7 +738,9 @@ export class PandaRig {
       c[k] = damp(c[k], T[k], slow, dt);
     }
 
-    this.groundY = Number.isFinite(this.groundY) ? damp(this.groundY, ctx.ground, 14, dt) : ctx.ground;
+    this.groundY = Number.isFinite(this.groundY)
+      ? damp(this.groundY, ctx.ground, 14, dt)
+      : ctx.ground;
     if (Math.abs(this.groundY - ctx.ground) > 1.5) this.groundY = ctx.ground;
     const base = this.groundY + (ctx.surface - this.groundY) * wet;
     this.root.position.set(twin.x, base, twin.z);
@@ -718,7 +776,7 @@ export class PandaRig {
     const closed =
       asleep && twin.reaction !== "sleepy" && g !== "stir" ? 1 : Math.sin(this.blink * Math.PI);
     const squint = g === "giggle" || g === "cheer" || twin.reaction === "hop" ? 0.35 : 0;
-    const open = clamp(1 - Math.max(closed, squint));
+    const open = clamp(1 - Math.max(closed, squint, smoothstep(0.05, 0.52, twin.dive)));
     for (const e of this.eyes) {
       e.ball.scale.y = 0.1 + 0.9 * open;
       e.shine.visible = open > 0.45;

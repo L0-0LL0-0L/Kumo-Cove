@@ -1,5 +1,7 @@
+import { beatsForInterval } from "./contract";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "./database-types";
+import { JEWELS, LETTERS } from "./exploration";
 import { Simulation } from "./sim";
 import {
   brothers,
@@ -34,6 +36,7 @@ export type AtCamp = {
   habit: string;
   recall: string[];
   reflection: string;
+  mind?: Life["nori"]["mind"];
 };
 export type Learned = {
   needs: Record<Brother, Needs>;
@@ -58,6 +61,9 @@ const themes = [
   /comb|shell|search|sand|crab|beach/,
   /bell|lost|home|protect|ring|answer|together/,
   /run|tag|chase|race|laugh/,
+  /treasure|explor|ridge|trail|gem|chest|coin|bottle|letter|note/,
+  /captain|duel|bamboo stick|clack|rhythm|tap/,
+  /bluebird|bird|wing|chirp|flock|feather|beak/,
 ];
 export function concept(sentence: string): number[] {
   const a = new Array<number>(128).fill(0);
@@ -96,7 +102,7 @@ export function finishRound(prior: PrivateState, prev: Past, now: number) {
     t0 < 0 ||
     prev.interval < 60 ||
     prev.interval > 900 ||
-    prev.beats.length !== 5 ||
+    prev.beats.length !== beatsForInterval(prev.interval) ||
     prev.generatedAtMs > now
   )
     throw Error("bad round time");
@@ -126,10 +132,13 @@ export function finishRound(prior: PrivateState, prev: Past, now: number) {
   const dt = 1 / 15;
   for (let f = 0; f < Math.ceil(duration / dt); f++) {
     elapsed = f * dt;
-    const index = Math.min(4, Math.floor((elapsed * 5) / prev.interval));
+    const index = Math.min(
+      prev.beats.length - 1,
+      Math.floor((elapsed * prev.beats.length) / prev.interval),
+    );
     if (lastIndex !== index) {
       const b = prev.beats[index]!;
-      sim.plan(b.activity, prev.interval / 5, prev.round + "/" + index, b.leader);
+      sim.plan(b.activity, prev.interval / prev.beats.length, prev.round + "/" + index, b.leader);
       lastIndex = index;
     }
     sim.step(Math.min(dt, duration - elapsed));
@@ -155,7 +164,8 @@ export function finishRound(prior: PrivateState, prev: Past, now: number) {
     seen
       .map((e) => e.kind)
       .reverse()
-      .find((k): k is Activity => ACTIVITIES.some((v) => v === k)) ?? prior.last;
+      .find((k): k is Extract<Activity, Episode["kind"]> => ACTIVITIES.some((v) => v === k)) ??
+    prior.last;
   const state: PrivateState = { life, needs, last };
   const nights = life.nights
     .filter((n) => n.day > night)
@@ -173,10 +183,22 @@ function context(l: Life, who: Brother, now: number, goal: string) {
       .find((n) => n.who === who);
   const open = causewayOpen(tideAt(sky.hour) + 0.035);
   const sights = [
+    "at last observation in the " + me.mind.zone,
+    me.mind.mood + " with " + Math.round(me.mind.company * 100) + "% need for company",
+    "brother " + me.mind.separation.toFixed(1) + " metres away",
+    "interested in " + me.mind.wish,
     sky.weather,
     sky.light,
     open ? "stones open" : "path under water",
     "tide " + sky.tide,
+    sky.light === "day" && sky.weather !== "rain"
+      ? "bluebirds may visit the open beach"
+      : "bluebirds are roosting",
+    l.finds.boxes
+      ? l.finds.coins + " coins from " + l.finds.boxes + " chests"
+      : "unexplored far beaches",
+    l.finds.worn[who] >= 0 ? "wearing " + JEWELS[l.finds.worn[who]]![0] : "",
+    l.finds.notes.length ? "last bottle read " + LETTERS[l.finds.notes.at(-1)!]![1] : "",
     ready(l.camp, "plant") ? "can plant" : "",
     ready(l.camp, "patch") ? "can patch" : "",
     l.events.at(-1)?.kind ?? "",
@@ -188,8 +210,9 @@ function context(l: Life, who: Brother, now: number, goal: string) {
     ? dream(tonight) + " Tomorrow's idea: " + advice[tonight.focus]
     : "No night of shared experience yet.";
   return {
-    query: [sights, goal, advice[aim]].join(". "),
+    query: [sights, goal, advice[aim]].join(". ").slice(0, 640),
     view: {
+      mind: me.mind,
       camp: l.camp,
       senses: sights,
       habit:

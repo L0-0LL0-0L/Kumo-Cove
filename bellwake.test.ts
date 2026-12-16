@@ -358,3 +358,58 @@ describe("direct OpenAI call", () => {
     expect(new Headers(init.headers).get("authorization")).toBe("Bearer test-key");
   });
 });
+
+describe("hosted beach game plans", () => {
+  it("accepts either game from both brothers using the existing five choices", () => {
+    const nori = turn("Nori", "birds"),
+      miso = turn("Miso", "duel");
+    expect(parseAgentOutput(JSON.stringify(nori))).toEqual(nori);
+    expect(parseAgentOutput(JSON.stringify(miso))).toEqual(miso);
+    const chosen = mergeBeats("miso", miso, nori);
+    expect(chosen.map((x) => x.activity)).toEqual(["duel", "birds", "duel", "birds", "duel"]);
+    const body = JSON.stringify(buildOpenAiRequest("sys", "usr"));
+    for (const id of ["birds", "duel"]) expect(body).toContain('"' + id + '"');
+  });
+});
+
+describe("One minute island worker", () => {
+  it("asks both brothers once, sends one shared decision and prevents duplicate requests", async () => {
+    const { store, log } = fakeStore();
+    const claim = store.claim;
+    store.claim = async () => {
+      const slot = await claim();
+      return slot ? { ...slot, intervalSeconds: 60 } : null;
+    };
+    const request = vi.fn(async (system: string, prompt: string, count: number) => {
+      expect(count).toBe(1);
+      expect(prompt).toContain("NEXT MINUTE");
+      const body = buildOpenAiRequest(system, prompt, BELLWAKE_MODEL, count);
+      expect(body.tools[0]?.parameters.properties.beats).toMatchObject({
+        minItems: 1,
+        maxItems: 1,
+      });
+      const a = turn(system.includes("You are Nori") ? "Nori" : "Miso", "explore");
+      return JSON.stringify({ ...a, beats: a.beats.slice(0, 1) });
+    });
+    const results = await Promise.all([
+      runRound(store, request, 1000),
+      runRound(store, request, 1000),
+    ]);
+    expect(results.map((a) => a.status).sort()).toEqual(["ok", "skipped"]);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(log.commits[0]?.beats).toHaveLength(1);
+    expect(log.commits[0]?.beats[0]).toMatchObject({ miso: "Miso line 1", nori: "Nori line 1" });
+    expect(forecast(0, 0, 60)).toHaveLength(1);
+    const row = {
+      started_at: new Date(0).toISOString(),
+      interval_seconds: 60,
+      round: 1,
+      generated_at: new Date(1).toISOString(),
+      source: "ai",
+      beats: log.commits[0]!.beats,
+      recent: [],
+    };
+    expect(toPublicPayload(row, 1400).source).toBe("ai");
+    expect(toPublicPayload({ ...row, interval_seconds: 300 }, 1400).source).toBe("waiting");
+  });
+});

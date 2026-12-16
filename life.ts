@@ -1,4 +1,6 @@
 /** Only witnessed events enter the record. Plans and time spent away are not evidence. */
+import { emptyFinds, readFinds, type Finds } from "./exploration";
+import { freshMind, readMind, type Mind } from "./temperament";
 import { formatHour } from "./clock";
 import type { ActivityId, TwinId } from "./types";
 import type { WeatherKind } from "./weather";
@@ -14,6 +16,10 @@ export const talents = {
   fire: "Fire tending",
   toss: "Catching",
   tag: "Tracking",
+  explore: "Wayfinding",
+  bottle: "Letter keeping",
+  duel: "Bamboo rhythm",
+  birds: "Bird tracking",
   patch: "Sail mending",
   plant: "Gardening",
   bell: "Calling home",
@@ -29,6 +35,10 @@ export const facts = {
   fire: "Warmed their paws by the fire",
   toss: "Played catch with the orange",
   tag: "Chased one another across the sand",
+  explore: "Explored the island together",
+  bottle: "Read a handwritten note from a sea bottle",
+  duel: "Played two captains with bamboo sticks",
+  birds: "Chased three bluebirds until they flew away",
   patch: "Fastened a bamboo brace to the tent",
   plant: "Planted a cutting and watered it",
   bell: "Found each other at the bell",
@@ -50,6 +60,7 @@ export type Episode = {
 };
 export type Night = { day: number; kind: Experience; focus: Skill; evidence: number; who: TwinId };
 export interface Character {
+  mind: Mind;
   curiosity: number;
   confidence: number;
   care: number;
@@ -67,6 +78,7 @@ export interface Life {
   v: 1;
   count: number;
   camp: Camp;
+  finds: Finds;
   nori: Character;
   miso: Character;
   events: Episode[];
@@ -75,7 +87,8 @@ export interface Life {
   nightsLived: number;
 }
 export function freshLife(): Life {
-  const cub = (curiosity: number, confidence: number, care: number): Character => ({
+  const cub = (who: TwinId, curiosity: number, confidence: number, care: number): Character => ({
+    mind: freshMind(who),
     curiosity,
     confidence,
     care,
@@ -85,9 +98,10 @@ export function freshLife(): Life {
   return {
     v: 1,
     count: 0,
+    finds: emptyFinds(),
     camp: { cuttings: 0, fibre: 0, water: 0, brace: false, shoots: 0 },
-    nori: cub(43, 48, 76),
-    miso: cub(76, 62, 50),
+    nori: cub("nori", 43, 48, 76),
+    miso: cub("miso", 76, 62, 50),
     events: [],
     nights: [],
     lastNight: -1,
@@ -104,6 +118,10 @@ export function ready(c: Camp, task: Works) {
   );
 }
 export const advice: Record<Skill, string> = {
+  explore: "Follow the ridge to the far shore.",
+  bottle: "Watch for a green bottle in the surf.",
+  duel: "Try the bell song with two bamboo sticks.",
+  birds: "Watch for blue wings above the sand.",
   patch: "Bind the loose sail with a cutting and some fibre.",
   plant: "Take water and a cutting to the little garden.",
   rain: "Save the next shower in the bamboo cups.",
@@ -166,7 +184,24 @@ export function witness(l: Life, e: Omit<Episode, "id">): Episode | null {
         times = p.practice[k] ?? 0;
       p.practice[k] = times + 1;
       const first = times === 0;
-      const exploring = ["swim", "comb", "arches", "wreck", "plant"].includes(k);
+      if (["duel", "birds", "explore", "bottle", "tag", "swim", "bell"].includes(k)) {
+        p.mind.delight = Math.min(1, p.mind.delight + (led ? 0.21 : 0.15));
+        if (k === "explore" || k === "swim") {
+          p.mind.confidence = Math.min(0.97, p.mind.confidence + (led ? 0.055 : 0.028));
+          p.mind.company = Math.max(0.32, p.mind.company - (led ? 0.035 : 0.018));
+        }
+        if (k === "bell") p.mind.company = Math.min(0.98, p.mind.company + 0.08);
+      }
+      const exploring = [
+        "swim",
+        "explore",
+        "bottle",
+        "comb",
+        "arches",
+        "wreck",
+        "plant",
+        "birds",
+      ].includes(k);
       const helping = ["rain", "bell", "bamboo", "patch", "fire"].includes(k);
       if (first || times % 4 === 1) p.confidence = shift(p.confidence, led ? 2 : 1);
       if (exploring && (first || led)) p.curiosity = shift(p.curiosity, first ? 2 : 1);
@@ -192,8 +227,8 @@ export function reflect(l: Life, day: number, hour: number): Night[] {
   const entries = brothers.map((who) => {
     const affinity =
       who === "nori"
-        ? ["patch", "rain", "bell", "bamboo", "plant", "fire"]
-        : ["swim", "wreck", "tag", "comb", "arches", "toss"];
+        ? ["bottle", "patch", "rain", "bell", "bamboo", "plant", "fire"]
+        : ["explore", "swim", "duel", "birds", "wreck", "tag", "comb", "arches", "toss"];
     const score = (e: Episode) =>
       Number(e.who === who) * 3 +
       Number(affinity.includes(e.kind)) * 4 +
@@ -248,6 +283,22 @@ const nursery: Record<Experience, [string, string]> = {
   tag: [
     "I like hearing his paws just behind mine.",
     "Tomorrow I’ll run backwards so I can see Nori laugh.",
+  ],
+  explore: [
+    "We followed the ridge. From up there even our tent looked like a tiny shell.",
+    "There is a whole other side to our island. Next time I want to see it at sunset.",
+  ],
+  bottle: [
+    "The ink survived the crossing. I read the note twice to my brother.",
+    "Someone beyond the arches sent words all the way to us.",
+  ],
+  duel: [
+    "Miso tapped out the two notes of the bell. I knew them straight away.",
+    "I was captain of the whole cove until Nori made me laugh.",
+  ],
+  birds: [
+    "Three blue visitors took off together. Miso kept running for a few more steps.",
+    "We chased the bluebirds until the sky swallowed them. My paws are still flying.",
   ],
   patch: [
     "One new brace. The sail won’t pull so hard tonight.",
@@ -306,6 +357,9 @@ export function parseLife(raw: unknown): Life | null {
       !integer(shoots, 3)
     )
       return null;
+    const finds = readFinds(x.finds);
+    if (!finds) return null;
+    l.finds = finds;
     l.count = x.count;
     l.lastNight = x.lastNight;
     l.nightsLived = x.nightsLived;
@@ -314,7 +368,9 @@ export function parseLife(raw: unknown): Life | null {
       const { curiosity, confidence, care, led, practice } = x[who];
       if (![curiosity, confidence, care].every((n) => integer(n, 100)) || !integer(led))
         return null;
-      l[who] = { curiosity, confidence, care, led, practice: {} };
+      const mind = readMind(x[who].mind, who);
+      if (!mind) return null;
+      l[who] = { mind, curiosity, confidence, care, led, practice: {} };
       for (const [k, n] of Object.entries(practice)) {
         if (!isSkill(k) || !integer(n)) return null;
         l[who].practice[k] = n;

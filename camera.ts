@@ -12,6 +12,9 @@ export class CameraRig {
   readonly target = new THREE.Vector3(0, 1.4, 0);
   overview = false;
   swimming = 0;
+  birds = 0;
+  hike = 0;
+  inspect = 0;
   private az = 0;
   private el = DEFAULT_EL;
   private zoom = 1;
@@ -64,14 +67,16 @@ export class CameraRig {
 
   update(dt: number, mid: THREE.Vector3, separation: number, calm: boolean, time: number): void {
     const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const fitH = PANDA_HEIGHT / ((0.345 + 0.088 * this.swimming) * 2 * half);
+    const fitH =
+      (PANDA_HEIGHT * (1 + 0.17 * this.birds + 0.39 * this.hike - 0.053 * this.inspect)) /
+      ((0.345 + 0.088 * this.swimming) * 2 * half);
     const fitW = (separation * 0.9 + 0.8) / (0.9 * 2 * half * this.aspect);
     const wantDist =
       Math.max(fitH, fitW * (1 + (this.aspect < 0.85 ? 0.25 : 0.05) * this.swimming)) * this.zoom;
     const portrait = this.aspect < 0.85;
     const wantTarget = tmp.set(
       mid.x,
-      mid.y + (portrait ? 0.86 : 0.74) - this.swimming * 0.48,
+      mid.y + (portrait ? 0.86 : 0.74) - this.swimming * 0.48 + this.inspect * 0.103,
       mid.z,
     );
     this.over = damp(this.over, this.overview ? 1 : 0, calm ? 30 : 2.2, dt);
@@ -84,7 +89,17 @@ export class CameraRig {
       : damp(this.hint, this.hintAz !== null ? 1 : 0, calm ? 30 : 1.6, dt);
     const base = this.baseAz + (this.hintAngle - this.baseAz) * this.hint;
     const azWant = base + this.userAz + o * 0.55;
-    const elWant = clamp(DEFAULT_EL + this.userEl + this.swimming * 0.12 + o * 0.42, 0.02, 1.35);
+    const elWant = clamp(
+      DEFAULT_EL +
+        this.userEl +
+        this.swimming * 0.12 +
+        this.birds * 0.213 +
+        this.hike * 0.615 +
+        this.inspect * 0.092 +
+        o * 0.42,
+      0.02,
+      1.35,
+    );
     const distWant = wantDist * (1 - o) + 74 * this.zoom * o;
     wantTarget.lerp(OVERVIEW_TARGET, o);
 

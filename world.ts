@@ -167,7 +167,14 @@ export function heightAt(x: number, z: number): number {
     smoothstep(11.4, 9.15, x) *
     smoothstep(-2.09, -1.07, z) *
     smoothstep(1.93, 0.87, z);
-  return h - 0.46 * pool;
+  // A deeper pocket beyond the sand bar, tapering back into the reef.
+  const channel =
+    smoothstep(8.85, 9.94, x) *
+    smoothstep(14, 11.3, x) *
+    smoothstep(-2.25, -1.13, z) *
+    smoothstep(1.99, 0.86, z);
+  const floor = h - 0.46 * pool;
+  return lerp(floor, -1.45, channel);
 }
 
 /** Tide height for an hour of the day: high near 08:00 and 20:00, low near 02:00 and 14:00. */
@@ -190,6 +197,8 @@ export const SPOT = {
   bellMeet: [BELL[0] + 0.75, BELL[1] + 0.85] as P2,
   bambooNori: [BAMBOO[0] - 0.55, BAMBOO[1] + 1.35] as P2,
   bambooMiso: [BAMBOO[0] + 0.6, BAMBOO[1] + 1.3] as P2,
+  duelNori: [-0.75, -2.45] as P2,
+  duelMiso: [0.75, -2.45] as P2,
   bambooSitNori: [1.75, -7.55] as P2,
   bambooSitMiso: [2.7, -7.2] as P2,
   restNori: [1.9, -6.5] as P2,
@@ -251,7 +260,7 @@ export const LAGOON = {
   ],
 } as const;
 export function inLagoon(x: number, z: number) {
-  return x > 2.91 && x < 9.04 && z > -1.85 && z < 1.43;
+  return x > 2.91 && x < 11.65 && z > -1.85 && z < 1.43;
 }
 // The near shore branch of SEA_VERT, in world coordinates.
 export function seaSurface(x: number, z: number, t: number, tide: number, wind = 0.2) {
@@ -262,3 +271,45 @@ export function seaSurface(x: number, z: number, t: number, tide: number, wind =
     0.03 * Math.sin(x * 0.21 - z * 0.17 + t * 0.5)
   );
 }
+
+/** Bare, dry sand in front of camp. The flock can round the clearing either way. */
+export const BLUEBIRD_BEACH = {
+  watch: [
+    [-0.72, -0.52],
+    [0.72, -0.46],
+  ] as const,
+  turns: [
+    [0, 1.1],
+    [2.13, -0.22],
+    [0.54, -2.68],
+    [-1.96, -0.87],
+    [-0.15, 1.28],
+  ] as const,
+  spreads: [
+    [
+      [-0.77, 0],
+      [0.04, 0.33],
+      [0.79, -0.18],
+    ],
+    [
+      [-0.45, -0.63],
+      [0.06, 0.11],
+      [0.42, 0.72],
+    ],
+    [
+      [-0.8, -0.03],
+      [-0.04, 0.44],
+      [0.67, -0.19],
+    ],
+    [
+      [0.22, 0.77],
+      [-0.28, 0.04],
+      [0.32, -0.73],
+    ],
+    [
+      [0.77, -0.03],
+      [0.04, -0.39],
+      [-0.75, 0.09],
+    ],
+  ] as const,
+};

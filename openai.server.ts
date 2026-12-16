@@ -15,7 +15,13 @@ export class ProviderError extends Error {
 }
 
 /** Request body for one brother's turn: strict JSON schema, nothing stored. */
-export function buildOpenAiRequest(system: string, user: string, model = BELLWAKE_MODEL) {
+export function buildOpenAiRequest(
+  system: string,
+  user: string,
+  model = BELLWAKE_MODEL,
+  count: number = 5,
+) {
+  const single = count === 1;
   return {
     model,
     instructions: system,
@@ -28,9 +34,18 @@ export function buildOpenAiRequest(system: string, user: string, model = BELLWAK
       {
         type: "function",
         name: CHOOSE,
-        description:
-          "Choose five joint activities and your own remarks. The game enforces tide, weather and material rules.",
-        parameters: AGENT_JSON_SCHEMA,
+        description: single
+          ? "Choose one activity and one remark for this minute. Return exactly one item in beats."
+          : "Choose five joint activities and your own remarks. The game enforces tide, weather and material rules.",
+        parameters: single
+          ? {
+              ...AGENT_JSON_SCHEMA,
+              properties: {
+                ...AGENT_JSON_SCHEMA.properties,
+                beats: { ...AGENT_JSON_SCHEMA.properties.beats, minItems: 1, maxItems: 1 },
+              },
+            }
+          : AGENT_JSON_SCHEMA,
         strict: true,
       },
     ],
@@ -94,7 +109,11 @@ export function readOpenAiErrorCode(body: unknown): string {
 export const hasOpenAiKey = (): boolean => Boolean(process.env["OPENAI_API_KEY"]);
 
 /** One generation for one brother. No retries and no other provider to fall back to. */
-export async function generateBrotherTurn(system: string, user: string): Promise<string> {
+export async function generateBrotherTurn(
+  system: string,
+  user: string,
+  count: number = 5,
+): Promise<string> {
   const key = process.env["OPENAI_API_KEY"];
   if (!key) throw new ProviderError("openai_key_missing");
   let response: Response;
@@ -103,7 +122,7 @@ export async function generateBrotherTurn(system: string, user: string): Promise
       method: "POST",
       signal: AbortSignal.timeout(24000),
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: JSON.stringify(buildOpenAiRequest(system, user)),
+      body: JSON.stringify(buildOpenAiRequest(system, user, BELLWAKE_MODEL, count)),
     });
   } catch {
     throw new ProviderError("openai_network");

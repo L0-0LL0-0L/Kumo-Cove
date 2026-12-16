@@ -11,6 +11,22 @@ import dark from "./dark.webp";
 import rainy from "./rainy.webp";
 import swimmer from "./swimmer.webp";
 
+import treasureRidge from "./treasureRidge.webp";
+import treasureDig from "./treasureDig.webp";
+import treasureGold from "./treasureGold.webp";
+import treasureWear from "./treasureWear.webp";
+import treasureTide from "./treasureTide.webp";
+import treasureLetter from "./treasureLetter.webp";
+import treasureDive from "./treasureDive.webp";
+import treasureRise from "./treasureRise.webp";
+import birdLanding from "./birdLanding.webp";
+import birdRace from "./birdRace.webp";
+import birdFlight from "./birdFlight.webp";
+import bambooGrove from "./bambooGrove.webp";
+import bambooCarry from "./bambooCarry.webp";
+import bambooPlay from "./bambooPlay.webp";
+import bambooLaugh from "./bambooLaugh.webp";
+
 /** Client-only shell: mounts the WebGL island into a container and lays the HUD over it. */
 export function IslandApp() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -43,33 +59,71 @@ export function IslandApp() {
  * These original stills are taken from the 3D scene and carry no interface. */
 function Fallback({ island }: { island: Island }) {
   const s = useSyncExternalStore(island.subscribe, island.getState, island.getState);
+  const { flock, gamePhase } = island.sim;
+  const { journey: j } = island.sim;
+  const depth = Math.max(...island.sim.twins.map((t) => t.dive));
+  const playing =
+    j.busy || s.activity === "swim" || s.activity === "duel" || s.activity === "birds";
   const scene =
-    s.activity === "swim" && s.weather !== "rain"
-      ? swimmer
-      : s.weather === "rain"
-        ? rainy
-        : s.hour < 5.4 || s.hour >= 20.6
-          ? dark
-          : s.hour < 8
-            ? dawn
-            : s.hour >= 17
-              ? evening
-              : s.hour < 11
-                ? morning
-                : game;
+    s.activity === "explore"
+      ? j.phase === "loot"
+        ? j.age < 2
+          ? treasureGold
+          : treasureWear
+        : j.phase === "dig" || j.phase === "opening"
+          ? treasureDig
+          : treasureRidge
+      : s.activity === "bottle"
+        ? j.phase === "read"
+          ? treasureLetter
+          : treasureTide
+        : s.activity === "duel"
+          ? gamePhase === "grove"
+            ? bambooGrove
+            : gamePhase === "carry"
+              ? bambooCarry
+              : gamePhase === "laugh"
+                ? bambooLaugh
+                : bambooPlay
+          : s.activity === "birds"
+            ? !flock.visible || !flock.chasing
+              ? birdLanding
+              : flock.departing
+                ? birdFlight
+                : birdRace
+            : s.activity === "swim" && s.weather !== "rain"
+              ? depth > 0.79
+                ? treasureDive
+                : depth > 0.25
+                  ? treasureRise
+                  : swimmer
+              : s.weather === "rain"
+                ? rainy
+                : s.hour < 5.4 || s.hour >= 20.6
+                  ? dark
+                  : s.hour < 8
+                    ? dawn
+                    : s.hour >= 17
+                      ? evening
+                      : s.hour < 11
+                        ? morning
+                        : game;
   return (
     <div className="cove-still absolute inset-0 overflow-hidden">
       <img
         className="h-full w-full object-cover"
         src={scene}
-        alt="Nori and Miso on Bellwake Island"
+        alt={playing ? s.sentence : "Nori and Miso on Bellwake Island"}
         draggable={false}
       />
-      <details className="paper absolute left-3 top-[4.2rem] z-[2] max-w-60 rounded-2xl px-3 py-1.5 text-xs font-bold">
+      <details
+        hidden={j.phase === "read" || j.phase === "loot"}
+        className="paper absolute left-3 top-[4.2rem] z-[2] max-w-60 rounded-2xl px-3 py-1.5 text-xs font-bold"
+      >
         <summary className="cursor-pointer">Illustrated view</summary>
         <p className="max-w-52 py-2 font-semibold">
-          The island clock and conversations are running. These pictures follow the sky and the
-          twins’ swim. Turn on WebGL 2 in your browser for the moving 3D island.
+          The island clock and conversations are running. These pictures follow the sky, swims and
+          beach games. Turn on WebGL 2 in your browser for the moving 3D island.
         </p>
       </details>
     </div>

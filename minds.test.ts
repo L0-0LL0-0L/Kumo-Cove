@@ -81,3 +81,32 @@ describe("a shared round", () => {
     expect(c.status).toMatch(/Offline/);
   });
 });
+
+it("accepts one unexpired minute, then stops calling the old plan live", () => {
+  const x = sample();
+  x.intervalSeconds = 60;
+  x.beats = x.beats.slice(0, 1);
+  const c = new Conversation(new Simulation());
+  expect(c.accept(x, t0)).toBe(true);
+  advance(c, 6);
+  expect(c.sim.decisionCount).toBe(1);
+  expect(c.sim.activity).toBe("swim");
+  c.tick(t0 + 61000);
+  expect(c.status).not.toContain("Live");
+  expect(parseWorld({ ...x, beats: sample().beats })).toBeNull();
+});
+
+it("lets the second brother reply if the activity changes mid-sentence", () => {
+  const x = sample();
+  x.intervalSeconds = 60;
+  x.beats = x.beats.slice(0, 1);
+  x.beats[0]!.activity = "rest";
+  const c = new Conversation(new Simulation());
+  c.accept(x, t0);
+  advance(c, 5);
+  expect(c.history).toHaveLength(1);
+  c.sim.tapBell();
+  c.sim.tapBell();
+  advance(c, 8, t0 + 5000);
+  expect(c.history.map((v) => v.who)).toEqual(["miso", "nori"]);
+});

@@ -3,6 +3,11 @@ import { parseLife, type Life } from "./life";
 import { z } from "zod";
 
 export const ACTIVITIES = [
+  "interlude",
+  "explore",
+  "bottle",
+  "duel",
+  "birds",
   "plant",
   "patch",
   "swim",
@@ -22,7 +27,10 @@ export const BROTHERS = ["nori", "miso"] as const;
 export type Brother = (typeof BROTHERS)[number];
 export const otherBrother = (who: Brother): Brother => (who === "nori" ? "miso" : "nori");
 
+// A minute gives each brother one fresh decision. Read legacy five-part
+// rounds as originally written, including during a live switchover.
 export const BEATS_PER_ROUND = 5;
+export const beatsForInterval = (seconds: number) => (seconds === 60 ? 1 : BEATS_PER_ROUND);
 export const MAX_LINE_WORDS = 12;
 export const MAX_LINE_CHARS = 80;
 export const MAX_RECENT = 12;
@@ -115,14 +123,20 @@ export const AGENT_JSON_SCHEMA = {
 } as const;
 
 /** Parses raw model text. Anything that is not exactly the expected object is rejected. */
-export function parseAgentOutput(text: string): AgentOutput | null {
+const singleTurn = agentOutputSchema.extend({
+  beats: agentOutputSchema.shape.beats.element.array().length(1),
+});
+export function parseAgentOutput(
+  text: string,
+  count: number = BEATS_PER_ROUND,
+): AgentOutput | null {
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
     return null;
   }
-  const result = agentOutputSchema.safeParse(value);
+  const result = (count === 1 ? singleTurn : agentOutputSchema).safeParse(value);
   return result.success ? result.data : null;
 }
 
@@ -187,7 +201,10 @@ export interface PublicRow {
  * model-written beats are ever labelled "ai"; anything else is "waiting" with no beats.
  */
 export function toPublicPayload(row: PublicRow, nowMs: number, shared?: unknown): PublicPayload {
-  const beats = z.array(beatSchema).length(BEATS_PER_ROUND).safeParse(row.beats);
+  const beats = z
+    .array(beatSchema)
+    .length(beatsForInterval(row.interval_seconds))
+    .safeParse(row.beats);
   const generatedAtMs = row.generated_at ? Date.parse(row.generated_at) : 0;
   const isAi = row.source === "ai" && beats.success && generatedAtMs > 0 && row.round > 0;
   const recent = Array.isArray(row.recent)

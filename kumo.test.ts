@@ -130,3 +130,41 @@ describe("Kumo Cove memory", () => {
     expect(readOpenAiText({ output: [{ ...call, name: "other" }] })).toBe("");
   });
 });
+
+describe("new island experiences", () => {
+  it("gives each brother a separate memory of completed games from a shared round", () => {
+    const day = {
+      ...past,
+      generatedAtMs: 1000,
+      beats: beats.map((b, i): Beat => ({ ...b, activity: i === 0 ? "duel" : "birds" })),
+    };
+    const early = finishRound(initial(), day, 8000);
+    expect(early.state.life.nori.practice.duel).toBeUndefined();
+    const round = finishRound(initial(), day, 114000);
+    for (const id of ["duel", "birds"] as const) {
+      const event = round.state.life.events.find((e) => e.kind === id && e.decision);
+      expect(event).toBeTruthy();
+      expect(personal(event!, "nori")).not.toEqual(personal(event!, "miso"));
+      for (const who of ["nori", "miso"] as const)
+        expect(round.state.life[who].practice[id]).toBeGreaterThan(0);
+    }
+    expect(parseLife(round.state.life)).toEqual(round.state.life);
+  });
+});
+
+it("replays the last single minute with fresh moods, observations and a real cache", () => {
+  const round = {
+    ...past,
+    generatedAtMs: 1000,
+    interval: 60,
+    beats: [{ ...beats[0]!, activity: "explore" as const }],
+  };
+  const out = finishRound(initial(), round, 61000);
+  expect(out.snapshot.life.finds.boxes).toBe(1);
+  expect(out.snapshot.life.nori.mind.decisions).toBeGreaterThan(45);
+  expect(out.snapshot.life.miso.mind.decisions).toBeGreaterThan(
+    out.snapshot.life.nori.mind.decisions,
+  );
+  expect(out.events.some((e) => e.payload.kind === "explore")).toBe(true);
+  expect(finishRound(initial(), round, 5100).snapshot.life.finds.boxes).toBe(0);
+});

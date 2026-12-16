@@ -59,6 +59,10 @@ export const TWIN_ABOUT: Record<TwinId, string> = {
 };
 
 export type MemoryKind =
+  | "explore"
+  | "bottle"
+  | "duel"
+  | "birds"
   | "plant"
   | "patch"
   | "wreck"
@@ -81,6 +85,34 @@ type Lines = Record<TwinId, readonly string[]>;
 
 /** {n} is replaced with a count, {find} with a beach find. */
 export const MEMORY_LINES: Record<MemoryKind, Lines> = {
+  explore: {
+    nori: ["{find} I drew the trail home on my palm."],
+    miso: ["{find} I could see both sides of our island from the ridge."],
+  },
+  bottle: {
+    nori: ["I flattened the paper under a shell. It said, “{find}”"],
+    miso: ["The sea sent us a letter! “{find}”"],
+  },
+  duel: {
+    nori: [
+      "Two taps for home. Miso found our old bell song in a pair of bamboo sticks.",
+      "Miso bowed so low his ears touched the sand.",
+    ],
+    miso: [
+      "I was Captain Miso. Nori was also Captain Miso. Two captains, one cove!",
+      "My brother let me lead the last two taps. I let him think he let me.",
+    ],
+  },
+  birds: {
+    nori: [
+      "Three pairs of tiny footprints. Miso tried to follow every one.",
+      "Miso thought he could fly if he ran fast enough. I nearly believed him.",
+    ],
+    miso: [
+      "We were winning until they remembered their wings.",
+      "The tiniest one waited for Nori. I think she likes him.",
+    ],
+  },
   patch: {
     nori: ["A spar, some fibre and a knot Miso can undo. The roof holds."],
     miso: ["We made a new arm for the tent. It reaches out over both beds."],

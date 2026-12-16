@@ -41,7 +41,7 @@ export function buildSystem(who: Brother): string {
 }
 
 const ACTIVITY_GUIDE =
-  "patch (bind one cutting and one fibre to brace the tent once, during dry daylight), plant (give one saved cutting one cup of water to grow a shoot, up to three, dry daylight only), swim (paddle in the shallows near shore, only in daylight with no rain), toss (throw the orange paw to paw), tag (chase on the beach), comb (gather fibre on the tideline), bamboo (share a bamboo meal and save a cutting), rest (sit in the shade), fire (sit close by the fire), rain (shelter under the sailcloth and catch rainwater), sleep (curl up in the tent), arches (walk the causeway to the arches, only while it is open, further to the old ship if low enough)";
+  "interlude (take separate short walks or tend to different personal jobs and return when you want company), explore (cross the wooded ridge to look for a treasure chest on the far shore and try on jewelled pendants), bottle (follow a sea-green bottle to shore and read a letter of wisdom together). Both in dry daylight, never claim an unconfirmed reward. Every five collected coins hang a lantern at the tent, up to seven. duel (play Two Captains in dry daylight. Each snaps off a short bamboo stick, bows, then taps sticks to their two-note bell song. Only the sticks touch. Finish laughing, both captains win), birds (invite three little bluebirds to land on dry sand and race them until they fly off. Only in dry daylight, at most once per round. Miso loves racing the smallest, Nori counts their tiny tracks), patch (bind one cutting and one fibre to brace the tent once, during dry daylight), plant (give one saved cutting one cup of water to grow a shoot, up to three, dry daylight only), swim (paddle out to the blue pool near shore in dry daylight, each can choose to dip under briefly when confident and warm), toss (throw the orange paw to paw), tag (chase on the beach), comb (gather fibre on the tideline), bamboo (share a bamboo meal and save a cutting), rest (sit in the shade), fire (sit close by the fire), rain (shelter under the sailcloth and catch rainwater), sleep (curl up in the tent), arches (walk the causeway to the arches, only while it is open, further to the old ship if low enough)";
 
 const momentLine = (m: Moment, i: number): string =>
   `${i + 1}. ${m.clock}, ${m.light}, ${m.weather}, tide ${m.tide}, causeway ${m.causewayOpen ? "open" : "closed"}`;
@@ -83,32 +83,33 @@ export function buildUser(ctx: TurnContext): string {
         ]
       : []),
     `ISLAND NOW: day ${ctx.now.day + 1}, ${ctx.now.clock}, ${ctx.now.light}, ${ctx.now.weather}, tide ${ctx.now.tide}, causeway ${ctx.now.causewayOpen ? "open" : "closed"}.`,
-    `NEXT FIVE BEATS (about ${Math.round(ctx.beatSeconds)} seconds each):\n${ctx.forecast.map(momentLine).join("\n")}`,
-    `WHERE YOU ARE: ${ctx.place}, with ${twin}.`,
+    `NEXT ${ctx.forecast.length === 1 ? "MINUTE" : "FIVE BEATS"} (about ${Math.round(ctx.beatSeconds)} seconds each):\n${ctx.forecast.map(momentLine).join("\n")}`,
+    `LAST ACTIVITY: ${ctx.place}. Use your latest observations for your actual location.`,
     `YOUR NEEDS (0 empty, 100 full): ${needsLine(ctx.state.needs)}.`,
     `YOUR CURRENT GOAL: ${ctx.state.goal || "none yet"}`,
     `YOUR PRIVATE MEMORIES (${twin} cannot see these):\n${list(ctx.state.memory)}`,
     `YOUR RECENT ROUNDS:\n${list(ctx.state.history)}`,
     `WHAT YOU TWO SAID LATELY:\n${list(ctx.recent.slice(-6).map((r) => `${NAME[r.who]}: ${r.text}`))}`,
     `ALLOWED ACTIVITIES (use exactly these words): ${ACTIVITIES.join(", ")}.\n${ACTIVITY_GUIDE}.`,
-    "Choose what fits your needs, the light, the weather and the tide. A swim is a lovely choice for a sunny daytime beat.",
+    "Observe your own mood, distance to your brother, surroundings, needs and memories. You can disagree and choose different activities. Prefer keeping him nearby, especially if you are uneasy or lonely. A confident brother can explore. Only describe discoveries after you have actually made them.",
   ];
   const fields =
-    'Fields: "say" is your spoken line, "proposal" is the one activity you most want, "beats" has exactly five entries each with "activity" and your spoken "line" for that beat, "goal" is your own aim in one short sentence, "memory" is one private intention that might matter later. Only completed actions will be remembered.';
+    ctx.forecast.length === 1
+      ? 'Choose for this minute only. Give one "proposal" and "say" one short line. Return exactly ONE entry in "beats", with the same choice in "activity" and the same words in "line". "goal" is a short personal aim. "memory" is an intention. Only completed actions become memories.'
+      : 'Fields: "say" is your spoken line, "proposal" is the one activity you most want, "beats" has exactly five entries each with "activity" and your spoken "line" for that beat, "goal" is your own aim in one short sentence, "memory" is one private intention that might matter later. Only completed actions will be remembered.';
   const turn = ctx.proposal
     ? [
         `${twin} SPOKE FIRST. He said: ${ctx.proposal.say}`,
         `He proposes: ${ctx.proposal.proposal}.`,
-        `${twin}'s five beats:\n${ctx.proposal.beats.map((b, i) => `${i + 1}. ${b.activity}: ${b.line}`).join("\n")}`,
+        `${twin}'s plan:\n${ctx.proposal.beats.map((b, i) => `${i + 1}. ${b.activity}: ${b.line}`).join("\n")}`,
         `YOUR TURN, ${me}: in "say", answer his proposal in your own voice: agree, tease or offer something else.`,
-        `Beats 1, 3 and 5 follow ${twin}'s activity above. You choose the activity for beats 2 and 4, and those are what you both do.`,
-        `For beats 1, 3 and 5 give the activity you would have liked, but make your line fit what ${twin} chose.`,
+        "Propose your own choice on every beat. You negotiate using the surroundings and how much each brother needs company. Make your line work with either suggestion.",
         `Each of your lines answers ${twin}'s line in the same beat.`,
         fields,
       ]
     : [
         `YOUR TURN, ${me}: this round you speak first. In "say", propose to ${twin} what to do next.`,
-        `You choose the activity for beats 1, 3 and 5. ${twin} chooses beats 2 and 4: for those give the activity you hope for, and make your line a question, a noticing or a feeling rather than naming an activity.`,
+        "Give a preference for every beat. Your brother may suggest a different activity. Ask, notice or share a feeling so either plan makes sense.",
         `Each line is what you say to ${twin} during that beat. He will answer each one.`,
         fields,
       ];

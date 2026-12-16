@@ -2,7 +2,7 @@
 import { tideAt, causewayOpen as routeOpen } from "./world";
 import { dayOf, formatHour, hourOf, isDusk, isNight } from "./clock";
 import { weatherAt, type WeatherKind } from "./weather";
-import { BEATS_PER_ROUND, type Activity, type Beat } from "./contract";
+import { beatsForInterval, type Activity, type Beat } from "./contract";
 
 /** Shared island seconds: (serverTimeMs - startedAtMs) / 1000, starting at 10:30 on a 720 s day. */
 export const worldSeconds = (nowMs: number, startedAtMs: number): number =>
@@ -41,8 +41,9 @@ export function momentAt(seconds: number): Moment {
 /** The moment at the middle of each of the next beats. */
 export function forecast(nowMs: number, startedAtMs: number, intervalSeconds: number): Moment[] {
   const start = worldSeconds(nowMs, startedAtMs);
-  const beat = intervalSeconds / BEATS_PER_ROUND;
-  return Array.from({ length: BEATS_PER_ROUND }, (_, i) => momentAt(start + beat * (i + 0.5)));
+  const count = beatsForInterval(intervalSeconds);
+  const beat = intervalSeconds / count;
+  return Array.from({ length: count }, (_, i) => momentAt(start + beat * (i + 0.5)));
 }
 
 export const NEED_KEYS = ["food", "energy", "warmth", "play", "bond"] as const;
@@ -50,6 +51,11 @@ export type NeedKey = (typeof NEED_KEYS)[number];
 export type Needs = Record<NeedKey, number>;
 
 const EFFECTS: Record<Activity, Partial<Needs>> = {
+  interlude: { play: 3, energy: -1 },
+  explore: { play: 7, bond: 7, energy: -8, food: -3 },
+  bottle: { play: 4, bond: 5 },
+  duel: { play: 10, bond: 6, energy: -3 },
+  birds: { play: 9, bond: 5, energy: -4 },
   patch: { bond: 5, warmth: 5 },
   plant: { bond: 5, play: 4 },
   swim: { play: 6, energy: -5, warmth: -4, food: -2 },
@@ -78,6 +84,11 @@ export function applyNeeds(needs: Needs, beats: readonly Beat[]): Needs {
 }
 
 export const PLACE: Record<Activity, string> = {
+  interlude: "each following a personal interest near the other",
+  explore: "on the trail to the far shore",
+  bottle: "reading a letter on the tideline",
+  duel: "between the bamboo grove and the beach, playing two captains",
+  birds: "on the open sand where the bluebirds land",
   plant: "beside the bamboo garden",
   patch: "under the sail by the new brace",
   swim: "in the shallows near the shore",

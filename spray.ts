@@ -56,6 +56,8 @@ export function waterTrails(scene: T.Scene) {
     local = new T.Vector3(),
     up = new T.Vector3(0, 1, 0),
     col = new T.Color();
+  const depths = [0, 0],
+    exhale = [-1, -1];
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   function burst(
     t: Twin,
@@ -73,6 +75,48 @@ export function waterTrails(scene: T.Scene) {
     if (now - last[i]! > 0.39) {
       last[i] = now;
       ring(t.x, t.z, 0.63);
+    }
+    const emerge = depths[i]! > 0.38 && t.dive <= 0.38;
+    const dip = depths[i]! < 0.35 && t.dive >= 0.35;
+    depths[i] = t.dive;
+    if (dip || emerge) {
+      const x = t.x + 0.48 * Math.sin(t.heading),
+        z = t.z + 0.48 * Math.cos(t.heading);
+      ring(x, z, 0.88);
+      for (let j = 0; j < (reduced ? 4 : emerge ? 29 : 17); j++) {
+        const q = drop[head++ % capacity]!,
+          a = j * 2.4;
+        q.t = now;
+        q.r = 0.012 + 0.028 * Math.random();
+        q.position.set(
+          x + 0.21 * Math.cos(a),
+          surface(x, z, now, tide) + 0.05,
+          z + 0.21 * Math.sin(a),
+        );
+        q.vel.set(
+          1.21 * Math.cos(a),
+          (emerge ? 1.54 : 0.81) + Math.random() * 1.95,
+          1.21 * Math.sin(a),
+        );
+      }
+    }
+    if (t.dive > 0.34) {
+      if (now - exhale[i]! > (reduced ? 0.24 : 0.092)) {
+        exhale[i] = now;
+        const x = t.x + 0.66 * Math.sin(t.heading),
+          z = t.z + 0.66 * Math.cos(t.heading);
+        ring(
+          x + (Math.random() - 0.5) * 0.4,
+          z + (Math.random() - 0.5) * 0.35,
+          0.09 + Math.random() * 0.13,
+        );
+        const bubble = drop[head++ % capacity]!;
+        bubble.t = now;
+        bubble.r = 0.018 + Math.random() * 0.026;
+        bubble.position.set(x, surface(x, z, now, tide) + 0.018, z);
+        bubble.vel.set(Math.random() - 0.5, 0.75, Math.random() - 0.5);
+      }
+      return;
     }
     const big = t.gesture === "splash";
     for (let side = 0; side < 2; side++) {
