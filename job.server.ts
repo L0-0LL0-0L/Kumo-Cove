@@ -1,3 +1,4 @@
+// Schedule one worker per island. The database reserves the minute before any model request.
 /** Cron entry point. There is no public HTTP handler to trigger paid work. */
 import { createRoundStore } from "./store.server";
 import { runRound } from "./round.server";
