@@ -6,6 +6,7 @@ import { angleDiff, clamp, damp, smoothstep } from "./mathx";
 import type { Simulation } from "./sim";
 import { waterTrails } from "./spray";
 import {
+  YARD,
   TREE_AZ,
   treeDepth,
   inLagoon,
@@ -19,6 +20,7 @@ import {
 import type { Ambience } from "./audio";
 import { createSongbirds } from "./songbirds";
 import { createTreasure } from "./treasure";
+import { createShipyard } from "./shipyard";
 import { createTreehouse } from "./treehouse";
 import { createCaptains } from "./captains";
 import { CameraRig } from "./camera";
@@ -62,6 +64,7 @@ export class Engine {
   private camp: Camp;
   private songbirds: ReturnType<typeof createSongbirds>;
   private treasure: ReturnType<typeof createTreasure>;
+  private yard: ReturnType<typeof createShipyard>;
   private tree: ReturnType<typeof createTreehouse>;
   private captains: ReturnType<typeof createCaptains>;
   private projects: ReturnType<typeof createProjects>;
@@ -140,7 +143,7 @@ export class Engine {
     this.canvas.setAttribute("role", "img");
     this.canvas.setAttribute(
       "aria-label",
-      "Kumo Cove on Bellwake Island. Two panda cub brothers, Nori and Miso, at their beach camp. Drag to look around, scroll or pinch to zoom, tap a brother to say hello, tap the hanging bell twice to call them together. Press T to visit their treehouse or climb down.",
+      "Kumo Cove on Bellwake Island. Two panda cub brothers, Nori and Miso, at their beach camp. Drag to look around, scroll or pinch to zoom, tap a brother to say hello, tap the hanging bell twice to call them together. Press T to visit their treehouse or climb down. Press R to look for ship parts.",
     );
     opts.container.appendChild(this.canvas);
 
@@ -193,6 +196,9 @@ export class Engine {
     this.disposables.push(shades, shades.mesh);
     this.songbirds = createSongbirds(this.mats, shades.mesh);
     this.captains = createCaptains(this.mats);
+    this.yard = createShipyard(this.mats);
+    this.scene.add(this.yard.group);
+    this.disposables.push(this.yard);
     this.tree = createTreehouse(this.mats);
     this.scene.add(this.tree.group);
     this.disposables.push(this.tree);
@@ -506,6 +512,7 @@ export class Engine {
     this.songbirds.update(sim.flock, this.calm);
     this.treasure.update(sim, time, night, this.calm);
     this.captains.update(sim, nori, miso, this.calm);
+    this.yard.update(sim, nori, miso, time, night, this.calm, this.tide);
     this.tree.update(sim, nori, miso, time, night, this.calm);
     this.projects.update(sim.life.camp, dt);
     this.camp.update(dt, time, night, w.rain, wind.uWind.value, this.windDir);
@@ -550,7 +557,8 @@ export class Engine {
     if (this.rig.acrobatics > 0.05)
       this.rig.hintAz = this.calm ? 0 : 0.095 * Math.sin(sim.gameTime * 1.18);
     const j = sim.journey;
-    const far = Math.hypot(this.mid.x, this.mid.z) > 12 && sim.perch === "off";
+    const far =
+      Math.hypot(this.mid.x, this.mid.z) > 12 && sim.perch === "off" && sim.haul.phase === "off";
     this.rig.hike = damp(
       this.rig.hike,
       (j.walking && j.age > 0.7) || (far && !j.busy) ? 1 : 0,
@@ -607,6 +615,24 @@ export class Engine {
     this.rig.horizon = damp(this.rig.horizon, sim.perch === "quiet" ? 1 : 0, 1.24, dt);
     if (sim.perch !== "off") {
       this.rig.hintAz = TREE_AZ + (path ? 0.17 - 1.06 * approach : onLadder ? 0.17 : 0);
+    }
+    const haul = sim.haul;
+    if (haul.phase !== "off") {
+      const walk = haul.phase === "carry" || haul.phase === "visit";
+      const arrived = haul.phase === "place" || haul.phase === "admire";
+      const dock = arrived ? 1 : walk ? smoothstep(-6.5, -11.38, this.mid.z) : 0;
+      const swerve = haul.phase === "admire" ? smoothstep(0.18, 2.18, haul.age) : 0;
+      const nearSea = haul.phase === "search" ? smoothstep(0.1, 3.1, haul.age) : 1;
+      this.rig.hintAz =
+        (walk ? (haul.phase === "visit" ? 0.48 : 2.27) : -0.45 + 1.24 * nearSea) * (1 - dock) +
+        dock * (0.54 - 0.416 * swerve);
+      if (haul.phase === "search" && this.mid.z < -5) this.rig.hintAz = 0.53;
+      const finish = haul.phase === "admire" ? smoothstep(0, 1.6, haul.age) : 0;
+      this.mid.x += (YARD[0] - this.mid.x) * dock * 0.8;
+      this.mid.y += 0.31 * dock;
+      this.mid.z -= 0.44 * dock;
+      this.rig.hike += 0.52 * (1 - swerve) * dock * (1 - Math.exp(-2.5 * dt));
+      span = Math.max(span, (2.84 + finish * 0.31) * dock);
     }
     this.rig.update(dt, this.mid, span, this.calm, time);
     this.rain.update(dt, w.rain, w.wind, this.windDir, this.rig.camera, this.rig.target, this.tide);
