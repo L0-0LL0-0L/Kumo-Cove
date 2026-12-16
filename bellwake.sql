@@ -1,3 +1,5 @@
+-- Fresh installations start with minute slots and a disabled worker. Only the private scheduler
+-- can claim calls.
 CREATE TABLE public.bellwake_public (
   id integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   started_at timestamptz NOT NULL DEFAULT now(),
