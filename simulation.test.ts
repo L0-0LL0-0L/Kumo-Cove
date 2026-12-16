@@ -1,6 +1,9 @@
 // Allow the full airborne sequence to finish before checking the next hosted decision.
 import { describe, expect, it } from "vitest";
 
+import { YARD } from "./world";
+import { parseLife } from "./life";
+import { available, emptyYard, highWater, kitReady, landings, PARTS, stored } from "./salvage";
 import { loadSave, writeSave } from "./persist";
 import { DAY_SECONDS, hourOf, isNight } from "./clock";
 import { dist } from "./mathx";
@@ -718,4 +721,147 @@ describe("The Quiet Branch", () => {
     for (let i = 0; i < DAY_SECONDS * 15 * 2; i++) sim.step(1 / 15);
     expect(sim.life.treehouse.days).toBeGreaterThanOrEqual(2);
   });
+});
+
+describe("Saving supplies at Someday Yard", () => {
+  function cove() {
+    const s = new Simulation({ seed: 19, now: () => 37000 });
+    s.setTime("noon");
+    s.setWeather("clear");
+    return s;
+  }
+  function reach(s: Simulation, phase: Simulation["haul"]["phase"]) {
+    for (let i = 0; i < 38 * 30; i++) {
+      s.step(DT);
+      if (s.haul.phase === phase) return;
+    }
+    throw Error("Missed " + phase + " during " + s.activity + " " + s.haul.phase);
+  }
+  it("lets the island clock bring three different finds on each high tide", () => {
+    expect(highWater(284.99)).toBe(0);
+    expect(highWater(285)).toBe(1);
+    expect(highWater(645)).toBe(2);
+    const first = [0, 1, 2, 3].flatMap(landings);
+    expect(new Set(first.map((f) => f.part)).size).toBe(PARTS.length);
+    expect(landings(0)).not.toEqual(landings(4));
+    const s = cove(),
+      firstBeach = s.ashore;
+    s.setTime("night");
+    s.setTime("sunrise");
+    expect(s.ashore).toEqual(firstBeach);
+    s.catchUp(720);
+    expect(stored(s.life.yard)).toBe(0);
+    expect(s.ashore).toEqual(landings(2));
+  });
+  it("requires a real visit all the way from the strand to the workbench", () => {
+    const s = cove();
+    s.requestGame("salvage");
+    reach(s, "lift");
+    const f = s.haul.find!;
+    const t = s.twin(s.haul.carrier);
+    expect(dist(t.x, t.z, ...f.at)).toBeLessThan(0.75);
+    expect(t.gesture).toBe("hold");
+    reach(s, "place");
+    expect(stored(s.life.yard)).toBe(0);
+    expect(s.twins.every((b) => dist(b.x, b.z, ...YARD) < 2.2)).toBe(true);
+    reach(s, "admire");
+    expect(s.life.yard[f.part]).toBe(f.wave);
+    expect(s.memories.at(-1)?.text).toContain(PARTS[f.part]![0].toLowerCase());
+    const resumed = cove();
+    resumed.restore(JSON.parse(JSON.stringify(s.serialize())));
+    expect(resumed.life.yard).toEqual(s.life.yard);
+    expect(resumed.life.events.at(-1)?.part).toBe(f.part);
+    expect(resumed.ashore.filter((item) => available(resumed.life.yard, item))).toHaveLength(2);
+  });
+  it.each(["rain", "bell", "birds"])(
+    "leaves the find available when interrupted by %s",
+    (interruption) => {
+      const s = cove();
+      s.requestGame("salvage");
+      reach(s, "carry");
+      const item = s.haul.find!;
+      if (interruption === "bell") {
+        s.tapBell();
+        s.tapBell();
+      } else if (interruption === "birds") s.requestGame("birds");
+      else s.setWeather("rain");
+      run(s, 0.24);
+      expect(s.haul.phase).toBe("off");
+      expect(available(s.life.yard, item)).toBe(true);
+      expect(stored(s.life.yard)).toBe(0);
+      expect(s.life.events.some((e) => e.kind === "salvage")).toBe(false);
+    },
+  );
+  it("merges two copies of the same delivery once, even during a trip", () => {
+    const s = cove();
+    s.requestGame("salvage");
+    reach(s, "carry");
+    const item = s.haul.find!,
+      copy = emptyYard();
+    copy[item.part] = item.wave;
+    s.receiveYard(copy);
+    s.receiveYard(emptyYard());
+    reach(s, "admire");
+    expect(stored(s.life.yard)).toBe(1);
+    expect(s.life.events.filter((e) => e.kind === "salvage")).toHaveLength(0);
+  });
+  it("lets both brothers carry supplies, fills four kits and keeps the ship on its shoal", () => {
+    const s = cove(),
+      carriers = new Set();
+    for (let tide = 0; tide < 4; tide++) {
+      s.worldSeconds = tide * 360;
+      for (let n = 0; n < 3; n++) {
+        s.requestGame("salvage");
+        reach(s, "lift");
+        carriers.add(s.haul.carrier);
+        reach(s, "admire");
+        expect(stored(s.life.yard)).toBe(tide * 3 + n + 1);
+        run(s, 3.4);
+      }
+      s.requestGame("salvage");
+      reach(s, "visit");
+      reach(s, "admire");
+      expect(s.life.events.filter((e) => e.kind === "salvage")).toHaveLength(tide * 3 + 3);
+    }
+    expect(carriers.size).toBe(2);
+    expect([0, 1, 2, 3].every((k) => kitReady(s.life.yard, k))).toBe(true);
+    expect(parseLife(s.life)?.yard).toEqual(s.life.yard);
+    s.worldSeconds = 1440;
+    s.requestGame("salvage");
+    reach(s, "carry");
+    reach(s, "admire");
+    expect(stored(s.life.yard)).toBe(12);
+    expect(s.sentence).toContain("spare");
+  });
+  it("preserves older journals, validates the tide against the part and honours a visit without collection", () => {
+    const s = cove();
+    const { yard, ...legacy } = s.life;
+    expect(parseLife(legacy)?.yard).toEqual(emptyYard());
+    expect(parseLife({ ...legacy, yard: [3] })).toBeNull();
+    expect(parseLife({ ...legacy, yard: yard.map(() => 1) })).toBeNull();
+    s.requestGame("salvage", YARD);
+    reach(s, "visit");
+    reach(s, "admire");
+    expect(stored(s.life.yard)).toBe(0);
+  });
+});
+
+it("lets the brothers initiate a search without a visitor or a hosted proposal", () => {
+  const s = new Simulation({ seed: 21 });
+  run(s, 158);
+  expect(s.life.events.some((e) => e.kind === "salvage" && !e.decision)).toBe(true);
+});
+it("carries the original find across a tide change and leaves the new wave alone", () => {
+  const s = new Simulation({ seed: 22 });
+  s.worldSeconds = 272;
+  s.setTime("noon");
+  s.setWeather("clear");
+  s.requestGame("salvage");
+  run(s, 9);
+  expect(s.haul.phase).toBe("carry");
+  const picked = s.haul.find!;
+  run(s, 10);
+  expect(s.ashore[0]!.wave).toBe(1);
+  expect(s.life.yard[picked.part]).toBe(0);
+  expect(s.ashore.every((f) => s.life.yard[f.part] === -1)).toBe(true);
 });
