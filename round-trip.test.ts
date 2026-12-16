@@ -1,3 +1,4 @@
+// The older five-part format remains a regression case for the change to minute decisions.
 import { expect, it, vi } from "vitest";
 import { runRound, type CommitInput, type RoundStore } from "./round.server";
 import { generateBrotherTurn, OPENAI_URL, BELLWAKE_MODEL } from "./openai.server";
