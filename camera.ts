@@ -14,6 +14,8 @@ export class CameraRig {
   overview = false;
   swimming = 0;
   acrobatics = 0;
+  climb = 0;
+  horizon = 0;
   birds = 0;
   hike = 0;
   inspect = 0;
@@ -73,6 +75,8 @@ export class CameraRig {
       (PANDA_HEIGHT *
         (1 +
           0.32 * this.acrobatics +
+          1.156 * this.climb -
+          0.102 * this.horizon +
           0.17 * this.birds +
           0.39 * this.hike -
           0.053 * this.inspect)) /
@@ -85,6 +89,8 @@ export class CameraRig {
       mid.x,
       mid.y +
         0.39 * this.acrobatics +
+        0.965 * this.climb -
+        0.058 * this.horizon +
         (portrait ? 0.86 : 0.74) -
         this.swimming * 0.48 +
         this.inspect * 0.103,
@@ -104,6 +110,8 @@ export class CameraRig {
       DEFAULT_EL +
         this.userEl +
         this.swimming * 0.12 +
+        0.13 * this.climb -
+        0.013 * this.horizon +
         this.birds * 0.213 +
         this.hike * 0.615 +
         this.inspect * 0.092 +
