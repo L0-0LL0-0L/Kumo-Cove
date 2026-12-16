@@ -169,3 +169,48 @@ it("replays the last single minute with fresh moods, observations and a real cac
   expect(out.events.some((e) => e.payload.kind === "explore")).toBe(true);
   expect(finishRound(initial(), round, 5100).snapshot.life.finds.boxes).toBe(0);
 });
+
+describe("the shared treehouse", () => {
+  it("accepts existing camp saves and keeps one stamp across repeated jobs", () => {
+    const old = JSON.parse(JSON.stringify(freshLife()));
+    delete old.treehouse;
+    old.camp.shoots = 2;
+    expect(parseLife(old)).toMatchObject({
+      treehouse: { days: 0, lastDay: -1 },
+      camp: { shoots: 2 },
+    });
+    expect(parseLife({ ...old, treehouse: { days: 6, lastDay: 0 } })).toBeNull();
+    const visit = {
+      ...past,
+      generatedAtMs: 1000,
+      interval: 60,
+      beats: [{ ...beats[0]!, activity: "treehouse" as const }],
+    };
+    const early = finishRound(initial(), visit, 9100);
+    expect(early.state.life.treehouse.days).toBe(0);
+    const full = finishRound(initial(), visit, 61000);
+    expect(full.snapshot.life.treehouse).toEqual({ days: 1, lastDay: 0 });
+    expect(full.events.some((e) => e.payload.kind === "horizon")).toBe(true);
+    expect(full.memories.filter((m) => m.note.includes("treehouse"))).toHaveLength(2);
+    const repeat = finishRound(full.state, { ...visit, round: 13, generatedAtMs: 61000 }, 121000);
+    expect(repeat.snapshot.life.treehouse.days).toBe(1);
+    expect(parseLife(repeat.state.life)).toEqual(repeat.state.life);
+  });
+  it("sets aside time for one job a day even when both brothers keep proposing long journeys", () => {
+    let state: Parameters<typeof finishRound>[0] = initial();
+    for (let t = 0; t < 24; t++) {
+      const now = 1000 + t * 60000;
+      const visit = {
+        ...past,
+        generatedAtMs: now,
+        interval: 60,
+        round: t + 1,
+        beats: [{ ...beats[0]!, activity: "explore" as const }],
+      };
+      state = finishRound(state, visit, now + 60000).state;
+    }
+    expect(state.life.treehouse.days).toBeGreaterThanOrEqual(2);
+    const days = state.life.events.filter((e) => e.kind === "treehouse").map((e) => e.day);
+    expect(new Set(days).size).toBe(days.length);
+  });
+});
