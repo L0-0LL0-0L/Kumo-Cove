@@ -1,3 +1,4 @@
+// A double ring during a flourish stays pending until both sets of paws can return to the sand.
 /**
  * The living island: two brothers with separate needs who decide, together, what to do next.
  * Pure TypeScript: no rendering, no DOM. The renderer only draws this state.
@@ -27,7 +28,7 @@ import {
 } from "./exploration";
 import type { Invitation } from "./types";
 import { consider, decide, radius, sense, type Scores, type Situation } from "./temperament";
-import { TAPS } from "./play";
+import { FLOURISHES, inFlight, TAPS } from "./play";
 import { BluebirdFlock } from "./bluebirds";
 import { TIME_PRESETS, dayOf, daylight, hourOf, isDusk, isNight, type TimePreset } from "./clock";
 import { angleDiff, clamp, damp, dist, makeRng, smoothstep, type P2 } from "./mathx";
@@ -734,6 +735,8 @@ export class Simulation {
 
   private checkInterrupts(): void {
     const act = this.activity;
+    // Finish an airborne trick before walking away, even on a double bell.
+    if (this.gamePhase === "taps" && inFlight(this.gameTime)) return;
     if (act === "swim" && this.script) {
       if (this.bellPending || !this.safeToSwim) this.headingHome = true;
       return;
@@ -1598,11 +1601,23 @@ export class Simulation {
     this.g(m, "duel");
     this.say("Miso starts their pretend sword fight. Clack! Nori answers.");
     let count = 0;
-    while (this.gameTime < 9.2) {
+    const calls = [
+      "Miso spins like a seed in the wind.",
+      "Nori turns a leap into a little dance.",
+      "Miso somersaults. Nori tries to count his toes.",
+      "Nori twists through the air. Miso forgets to clap.",
+      "Two reflections in the tide, one for each captain.",
+    ];
+    let trick = 0;
+    while (this.gameTime < 13.22) {
       this.gameTime += yield;
+      if (trick < FLOURISHES.length && this.gameTime >= FLOURISHES[trick]!.start) {
+        this.say(calls[trick]!);
+        this.events.push({ type: "swish", index: trick++ });
+      }
       if (count < TAPS.length && this.gameTime >= TAPS[count]!) {
         this.events.push({ type: "wood", sound: "tap", index: count++ });
-        if (count === 4) this.say("They pause. Then the old bell song, one tap for each brother.");
+        if (count === 5) this.say("Their old bell song. One tap for each brother.");
       }
     }
     this.gamePhase = "lower";
