@@ -5,6 +5,8 @@
  */
 import {
   freshLife,
+  nextAddition,
+  type Treehouse,
   isExperience,
   nextWork,
   parseLife,
@@ -43,6 +45,13 @@ import {
 } from "./weather";
 import {
   BLUEBIRD_BEACH,
+  TREE_AZ,
+  treePoint,
+  treeSeat,
+  treeDepth,
+  LOFT_Y,
+  LADDER,
+  ladderFraction,
   GARDEN,
   LAGOON,
   inLagoon,
@@ -225,6 +234,7 @@ export class Simulation {
     const project =
       this.elapsed > 55 && this.elapsed - this.lastProject > 52 ? nextWork(this.life) : null;
     return {
+      loft: this.treeWish,
       day: this.day,
       hour: this.hour,
       rain: this.weather.rain,
@@ -291,6 +301,220 @@ export class Simulation {
     for (const key of ["charms", "notes", "visited"] as const)
       f[key] = [...new Set([...copy[key], ...f[key]])];
   }
+  /** On the first dry visit of each island day they finish one joint job.
+   * Every phase is interruptible. Even a double bell waits for a safe descent. */
+  perch: "off" | "path" | "up" | "work" | "settle" | "quiet" | "down" = "off";
+  perchAge = 0;
+  private returnFromTree = false;
+  private lastTreeVisit = -1000;
+  private branch(phase: Simulation["perch"], line: string) {
+    this.perch = phase;
+    this.perchAge = 0;
+    this.say(line);
+  }
+  get dryTree() {
+    return this.weatherKind !== "rain" && this.weatherChoice !== "rain" && this.weather.rain < 0.22;
+  }
+  get treeDue() {
+    return this.life.treehouse.lastDay < this.day;
+  }
+  private get treeWish(): Situation["loft"] {
+    if (
+      this.perch !== "off" ||
+      !this.playWeather ||
+      this.hour < 6.1 ||
+      this.hour > 18.95 ||
+      this.elapsed - this.lastTreeVisit < 110 ||
+      this.elapsed < (this.timeChoice ? 140 : this.hostedUntil > this.elapsed ? 4 : 43)
+    )
+      return;
+    if (this.weatherChoice === "auto" && weatherAt(this.day, this.naturalHour + 0.91) === "rain")
+      return;
+    if (this.hostedUntil > this.elapsed && this.hostedUntil - this.elapsed < 38) return;
+    if (this.treeDue) return "build";
+    if (this.hour >= 17 && this.hour <= 18.6 && this.elapsed - this.lastTreeVisit > 225)
+      return "rest";
+    return undefined;
+  }
+  receiveTreehouse(incoming: Treehouse) {
+    const local = this.life.treehouse;
+    // The same work may have been witnessed on screen and by the shared worker.
+    // Merge stamps, never sum. A snapshot arriving mid-job cannot credit it twice.
+    if (incoming.days > local.days || incoming.lastDay > local.lastDay)
+      this.life.treehouse = {
+        days: Math.max(local.days, incoming.days),
+        lastDay: Math.max(local.lastDay, incoming.lastDay),
+      };
+  }
+  treeFloor(t: Twin) {
+    const ground = heightAt(t.x, t.z);
+    if (this.perch === "off" || this.perch === "path") return ground;
+    const v = ladderFraction(t.x, t.z);
+    const soft = this.life.treehouse.days
+      ? 0.085 * smoothstep(-0.47, -0.96, treeDepth(t.x, t.z))
+      : 0;
+    return ground + (LOFT_Y + soft - ground) * v;
+  }
+  leaveTree() {
+    if (this.perch !== "off") this.returnFromTree = true;
+    if (this.playRequest === "treehouse") this.playRequest = null;
+  }
+  private *treeLadder(t: Twin, up: boolean): Script {
+    const side = t.id === "nori" ? -1 : 1,
+      point = treePoint(side * LADDER.spacing, up ? LADDER.top : LADDER.foot);
+    this.g(t, "climb");
+    t.look = "ahead";
+    while (true) {
+      if (up && this.returnFromTree) break;
+      const dt = yield;
+      if (this.walk(t, ...point, 0.333, dt, true, !up)) break;
+    }
+    t.speed = 0;
+    this.g(t, "none");
+  }
+  private *treehouse(): Script {
+    const { nori: n, miso: m } = this,
+      facing = TREE_AZ + Math.PI;
+    const pair = (left: Script, right: Script) => this.par(left, right);
+    const rung = (side: number, d: number) => treePoint(side * LADDER.spacing, d);
+    this.returnFromTree = false;
+    this.branch("path", "Two sets of pawprints wind towards the Quiet Branch.");
+    const approach = (t: Twin, side: number) => {
+      const v = treeDepth(t.x, t.z);
+      const path: P2[] = [];
+      // Round the roots and turn back towards the deck from the clear patch of sand.
+      if (v < 1.9) path.push(treePoint(-3.47 + side * 0.42, 1.51));
+      if (v < 3.2) path.push(treePoint(-2.56 + side * 0.38, 3.93));
+      path.push(rung(side, 3.87), rung(side, LADDER.foot));
+      return this.go(t, path, 2.08, facing);
+    };
+    yield* pair(approach(n, -1), approach(m, 1));
+    if (
+      this.returnFromTree ||
+      this.twins.some((t, i) => dist(t.x, t.z, ...rung(i ? 1 : -1, LADDER.foot)) > 0.12)
+    ) {
+      this.lastTreeVisit = this.elapsed;
+      this.perch = "off";
+      return;
+    }
+    // A long trek can use up lunch. Share the bundle tucked by the ladder
+    // before they go up. It is a snack, not another harvest or supply award.
+    if (this.twins.some((t) => t.needs.hunger < 0.245 || t.needs.energy < 0.155)) {
+      this.say("Nori unwraps the bamboo shoots they saved for the climb.");
+      for (const t of this.twins) {
+        t.carry = "bamboo";
+        this.g(t, "eat");
+        t.look = "brother";
+      }
+      this.effects = { hunger: 0.095, energy: 0.046, bond: 0.01 };
+      yield* this.wait(4.56);
+      this.effects = {};
+      for (const t of this.twins) {
+        t.carry = "none";
+        this.g(t, "none");
+      }
+    }
+    this.branch("up", "Miso counts the rungs. Nori counts them again.");
+    yield* pair(this.treeLadder(n, true), this.treeLadder(m, true));
+    if (!this.returnFromTree) {
+      this.branch("settle", "A little room above the palms, just for two.");
+      yield* pair(
+        this.go(n, rung(-1, 0.25), 0.87, facing - 0.58),
+        this.go(m, rung(1, 0.25), 0.87, facing + 0.58),
+      );
+      // A visit in the dark is for stargazing. The island date, not a lighting preset, is the lock.
+      if (!this.returnFromTree && this.treeDue && this.playWeather) {
+        const addition = nextAddition(this.life.treehouse.days);
+        this.branch("work", "The twins are making " + addition + " for their treehouse.");
+        this.effects = { bond: 0.01, play: 0.012 };
+        this.g(n, "join");
+        this.g(m, "join");
+        this.lookAt(n, ...treePoint(0, -0.15), LOFT_Y - heightAt(...treePoint(0, -0.15)) + 0.24);
+        m.look = "brother";
+        for (let i = 0; i < 6 && !this.returnFromTree; i++) {
+          if (i === 2) {
+            n.look = "brother";
+            m.look = "point";
+            m.lookX = n.lookX;
+            m.lookY = n.lookY;
+            m.lookZ = n.lookZ;
+          }
+          yield* this.wait(0.61);
+          if (!this.returnFromTree && i % 2 === 0)
+            this.events.push({ type: "wood", sound: "tap", index: i / 2 });
+        }
+        if (!this.returnFromTree && this.playWeather && this.treeDue) {
+          this.remember(
+            this.leader ?? this.either(),
+            "treehouse",
+            undefined,
+            undefined,
+            undefined,
+            addition,
+          );
+          this.say("They’ve added " + addition + ". Nori checks the last knot.");
+          this.g(n, "none");
+          this.g(m, "cheer");
+          yield* this.wait(1.35);
+        }
+        this.g(n, "none");
+        this.g(m, "none");
+        this.effects = {};
+      }
+      if (!this.returnFromTree) {
+        this.branch("settle", "Miso saves Nori the seat next to him.");
+        yield* pair(
+          this.go(n, treeSeat(-1), 0.86, facing - 0.03),
+          this.go(m, treeSeat(1), 0.86, facing + 0.03),
+        );
+        for (const t of this.twins) {
+          t.posture = "sit";
+          this.g(t, "horizon");
+          t.look = "point";
+          t.lookX = t.x + 56;
+          t.lookY = LOFT_Y + 1.05;
+          t.lookZ = t.z - 49;
+        }
+        this.branch("quiet", "They let the waves do the talking.");
+        this.effects = { energy: 0.014, warmth: 0.009, bond: 0.012, play: 0.009 };
+        let memory = false;
+        const rest = this.manualGame ? 38 : 14 + this.life.nori.mind.company * 5;
+        while (this.perchAge < rest && !this.returnFromTree) {
+          yield;
+          const lean = smoothstep(2, 6, this.perchAge) * 0.35;
+          n.lean = lean;
+          m.lean = -lean;
+          if (!memory && this.perchAge >= 4) {
+            this.remember(this.either(), "horizon");
+            memory = true;
+          }
+          if (
+            !this.manualGame &&
+            this.perchAge > 7 &&
+            (this.intent || this.twins.some((t) => t.needs.hunger < 0.14))
+          )
+            break;
+        }
+      }
+    }
+    this.effects = {};
+    this.branch("down", "They climb down together, one rung at a time.");
+    for (const t of this.twins) {
+      t.lean = 0;
+      this.g(t, "none");
+    }
+    if (this.twins.some((t) => treeDepth(t.x, t.z) < LADDER.top - 0.12)) {
+      yield* pair(
+        this.go(n, rung(-1, LADDER.top), 1.2, facing),
+        this.go(m, rung(1, LADDER.top), 1.2, facing),
+      );
+    }
+    yield* pair(this.treeLadder(n, false), this.treeLadder(m, false));
+    this.lastTreeVisit = this.elapsed;
+    this.perch = "off";
+    this.returnFromTree = false;
+  }
+
   private nextDuel = 79;
   private lastDuel = -Infinity;
   private lastTag = 0;
@@ -312,6 +536,10 @@ export class Simulation {
     this.requestGame("birds");
   }
   requestGame(id: Invitation, point?: P2) {
+    if (id === "treehouse" && this.perch !== "off") {
+      this.leaveTree();
+      return;
+    }
     if (this.activity === id && this.script && !point) return;
     this.journey.waypoint = id === "explore" && point ? point : null;
     if (this.activity === "swim") this.headingHome = true;
@@ -384,6 +612,7 @@ export class Simulation {
       return false;
     }
     if (
+      this.perch !== "off" ||
       this.playRequest ||
       this.swimRequested ||
       ((this.activity === "birds" || this.activity === "duel" || this.journey.busy) &&
@@ -395,8 +624,28 @@ export class Simulation {
     )
       return false;
     const id = i.choice;
+    // Leave a dry stretch between the morning and afternoon showers for their
+    // unfinished daily project. Keep the hosted choice pending for the walk home.
+    // Only the twins can do the work. Manual outings and urgent needs take priority.
     if (
-      !["sleep", "rain", "bamboo", "rest", "fire"].includes(id) &&
+      id !== "treehouse" &&
+      !this.timeChoice &&
+      this.weatherChoice === "auto" &&
+      this.treeDue &&
+      !(this.manualGame && this.script) &&
+      this.hour >= (["swim", "arches", "explore"].includes(id) ? 11.44 : 12.75) &&
+      this.hour < 15.11 &&
+      i.expires - this.elapsed > 42 &&
+      this.playWeather &&
+      this.twins.every((t) => t.needs.warmth > 0.13) &&
+      this.elapsed - this.lastTreeVisit > 110
+    ) {
+      this.initiator = this.life.nori.care >= this.life.miso.curiosity ? "nori" : "miso";
+      this.begin("treehouse");
+      return true;
+    }
+    if (
+      !["sleep", "rain", "bamboo", "rest", "fire", "treehouse"].includes(id) &&
       this.twins.some(
         (t) => t.needs.hunger < 0.085 || t.needs.energy < 0.075 || t.needs.warmth < 0.08,
       )
@@ -408,6 +657,7 @@ export class Simulation {
     )
       return false;
     if (
+      (id === "treehouse" && (!this.playWeather || this.elapsed - this.lastTreeVisit < 70)) ||
       ((id === "plant" || id === "patch") && !ready(this.life.camp, id)) ||
       ((id === "explore" || id === "bottle") && !this.playWeather) ||
       (id === "duel" && (!this.playWeather || this.elapsed - this.lastDuel < 24)) ||
@@ -614,6 +864,7 @@ export class Simulation {
   step(dt: number): void {
     if (dt <= 0) return;
     this.elapsed += dt;
+    if (this.perch !== "off") this.perchAge += dt;
     this.worldSeconds += dt;
     this.updateWeather(dt);
     this.updateNeeds(dt);
@@ -735,6 +986,23 @@ export class Simulation {
 
   private checkInterrupts(): void {
     const act = this.activity;
+    if (this.perch !== "off" && this.script) {
+      this.replan = false;
+      if (
+        this.bellPending ||
+        this.swimRequested ||
+        this.playRequest ||
+        !this.dryTree ||
+        (!this.manualGame && isNight(this.hour))
+      )
+        this.returnFromTree = true;
+      if (this.perch === "path" && this.returnFromTree) {
+        this.lastTreeVisit = this.elapsed;
+        this.perch = "off";
+        this.script = null;
+        this.effects = {};
+      } else return;
+    }
     // Finish an airborne trick before walking away, even on a double bell.
     if (this.gamePhase === "taps" && inFlight(this.gameTime)) return;
     if (act === "swim" && this.script) {
@@ -763,7 +1031,7 @@ export class Simulation {
     ) {
       const id = this.playRequest;
       this.playRequest = null;
-      if (this.playWeather) {
+      if (id === "treehouse" ? this.dryTree : this.playWeather) {
         this.replan = false;
         this.begin(id);
         this.manualGame = true;
@@ -883,6 +1151,8 @@ export class Simulation {
 
   private scriptFor(id: ActivityId): Script {
     switch (id) {
+      case "treehouse":
+        return this.treehouse();
       case "explore":
         return this.explore();
       case "bottle":
@@ -941,6 +1211,9 @@ export class Simulation {
 
   /** Put the brothers somewhere sensible for the current hour and weather (used on return visits). */
   private openForNow(): void {
+    this.perch = "off";
+    this.perchAge = 0;
+    this.returnFromTree = false;
     this.recent = [];
     this.pairedStarts = [];
     if (isNight(this.hour) || this.weather.rain > 0.35) {
@@ -1038,15 +1311,23 @@ export class Simulation {
   }
 
   /** Steer one step toward a point. Returns true on arrival. Never jumps. */
-  private walk(t: Twin, tx: number, tz: number, max: number, dt: number, arrive = true): boolean {
+  private walk(
+    t: Twin,
+    tx: number,
+    tz: number,
+    max: number,
+    dt: number,
+    arrive = true,
+    backwards = false,
+  ): boolean {
     const dx = tx - t.x;
     const dz = tz - t.z;
     const d = Math.hypot(dx, dz);
-    if (arrive && d < 0.05) {
+    if (d < 0.00001 || (arrive && d < 0.05)) {
       t.speed = damp(t.speed, 0, 14, dt);
       return true;
     }
-    const want = Math.atan2(dx, dz);
+    const want = Math.atan2(dx, dz) + (backwards ? Math.PI : 0);
     const diff = angleDiff(t.heading, want);
     const turn = (max > 1.6 ? 9 : 6.5) * dt;
     t.heading += clamp(diff, -turn, turn);
@@ -1066,7 +1347,7 @@ export class Simulation {
     const step = Math.min(t.speed * dt, d);
     let nx: number;
     let nz: number;
-    if (d < 0.3) {
+    if (d < 0.3 || t.gesture === "climb") {
       nx = t.x + (dx / d) * step;
       nz = t.z + (dz / d) * step;
     } else {
