@@ -1,3 +1,4 @@
+// Read the same day phase as the weather and activity systems.
 /** Sky dome, sun and moon, stars, wind-driven clouds, far islets, and the day/night palette that lights it all. */
 import * as THREE from "three";
 
