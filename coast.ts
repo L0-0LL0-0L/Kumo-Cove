@@ -1,3 +1,4 @@
+// The shoreline mesh samples the terrain used by the walking simulation.
 /** The hand-shaped beach, dunes and seabed, plus the depth-coloured sea that laps over it. */
 import * as THREE from "three";
 
