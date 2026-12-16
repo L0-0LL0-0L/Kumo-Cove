@@ -62,6 +62,8 @@ export const TWIN_ABOUT: Record<TwinId, string> = {
 export type MemoryKind =
   | "explore"
   | "bottle"
+  | "treehouse"
+  | "horizon"
   | "duel"
   | "birds"
   | "plant"
@@ -93,6 +95,14 @@ export const MEMORY_LINES: Record<MemoryKind, Lines> = {
   bottle: {
     nori: ["I flattened the paper under a shell. It said, “{find}”"],
     miso: ["The sea sent us a letter! “{find}”"],
+  },
+  treehouse: {
+    nori: ["We added {find} to the Quiet Branch. I checked the knots twice."],
+    miso: ["We made {find} for the treehouse. I gave Nori the best view."],
+  },
+  horizon: {
+    nori: ["Up here I can hear Miso breathe between the waves."],
+    miso: ["We sat so still the tree forgot we were there."],
   },
   duel: {
     nori: [
