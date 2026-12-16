@@ -424,3 +424,13 @@ it("keeps the treehouse in both brothers’ structured choices and in the shared
     leader: "miso",
   });
 });
+
+it("offers the shared ship search to either brother on his own OpenAI turn", () => {
+  const proposal = turn("Nori", "salvage");
+  proposal.beats = proposal.beats.slice(0, 1);
+  expect(parseAgentOutput(JSON.stringify(proposal), 1)).toEqual(proposal);
+  expect(JSON.stringify(buildOpenAiRequest("system", "user"))).toContain('"salvage"');
+  expect(mergeBeats("nori", proposal, turn("Miso", "rest"))).toMatchObject([
+    { activity: "salvage", leader: "nori" },
+  ]);
+});
