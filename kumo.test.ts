@@ -1,3 +1,4 @@
+// Replaying a plan early must not invent a discovery or a completed camp project.
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { aspiration, freshLife, parseLife, reflect, witness, personal } from "./life";
 import { concept, embedBatch, finishRound } from "./learning.server";
