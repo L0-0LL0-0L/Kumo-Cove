@@ -1,3 +1,5 @@
+// The structured tool result changes length with the interval. Never retry a failed paid call
+// here.
 /** The single place that calls the model: the owner's own OpenAI key, straight to OpenAI. Server only. */
 import { AGENT_JSON_SCHEMA } from "./contract";
 
