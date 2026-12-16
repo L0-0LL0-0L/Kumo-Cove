@@ -1,3 +1,4 @@
+// The real rigs and corresponding stick meshes must stay together even through an inverted pose.
 import { it, expect } from "vitest";
 import { Vector3 } from "three";
 import { Simulation } from "./sim";
@@ -29,7 +30,7 @@ it("keeps both 3D grips on the paw bones and meets on each of the six taps", () 
   sim.setWeather("clear");
   sim.requestGame("duel");
   try {
-    for (let j = 0; j < 25 * 30; j++) {
+    for (let j = 0; j < 30 * 30; j++) {
       sim.step(dt);
       for (const t of sim.twins) {
         const first = t.id === "nori";
@@ -72,4 +73,40 @@ it("keeps both 3D grips on the paw bones and meets on each of the six taps", () 
     miso.dispose();
     mats.dispose();
   }
+});
+
+import { FLOURISHES, inFlight, playBeat, TAPS } from "./play";
+it("stays grounded at every tap and mirrors the final leap", () => {
+  for (const t of TAPS) {
+    expect(inFlight(t)).toBe(false);
+    for (const miso of [false, true]) {
+      const pose = playBeat(t, miso);
+      expect(pose.lift).toBe(0);
+      expect(pose.reach).toBe(1);
+    }
+  }
+  for (const f of FLOURISHES) {
+    const time = f.start + f.duration / 2;
+    const p = playBeat(time, f.player === "miso");
+    expect(p.move).toBe(f.move);
+    expect(p.lift).toBeGreaterThan(0.17);
+    expect(playBeat(f.start, false).lift).toBe(0);
+    expect(playBeat(f.start + f.duration + 0.01, true).lift).toBe(0);
+    if (f.player === "both") expect(p.pitch).toBeCloseTo(-playBeat(time, true).pitch);
+  }
+});
+it("lands before responding to a bell in mid-flip", () => {
+  const s = new Simulation({ seed: 18 });
+  s.setTime("noon");
+  s.setWeather("clear");
+  s.requestGame("duel");
+  for (let frame = 0; frame < 700 && s.gameTime < 4.79; frame++) s.step(1 / 30);
+  expect(s.gamePhase).toBe("taps");
+  s.tapBell();
+  s.tapBell();
+  s.step(1 / 30);
+  expect(s.activity).toBe("duel");
+  for (let frame = 0; frame < 30; frame++) s.step(1 / 30);
+  expect(s.activity).toBe("bell");
+  expect(s.twins.every((t) => t.carry !== "stick")).toBe(true);
 });
