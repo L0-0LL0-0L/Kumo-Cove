@@ -184,6 +184,23 @@ export function tideAt(hour: number): number {
 }
 export const causewayOpen = (tide: number): boolean => tide < CAUSEWAY_TOP - 0.07;
 
+/** The Quiet Branch sits beyond the south end of the beach. Local -Z points
+ * down the path of the setting sun. The ladder, rig and paws share this frame. */
+export const TREE: P2 = [-1.65, 9.15];
+export const TREE_AZ = Math.atan2(-0.74, 0.67);
+export const treePoint = (across: number, back: number): P2 => [
+  TREE[0] + across * Math.cos(TREE_AZ) + back * Math.sin(TREE_AZ),
+  TREE[1] - across * Math.sin(TREE_AZ) + back * Math.cos(TREE_AZ),
+];
+export const treeDepth = (x: number, z: number) =>
+  (x - TREE[0]) * Math.sin(TREE_AZ) + (z - TREE[1]) * Math.cos(TREE_AZ);
+export const LOFT_Y = heightAt(...TREE) + 3.22;
+export const LADDER = { foot: 2.91, top: 1.71, spacing: 0.48, steps: 12 } as const;
+export function ladderFraction(x: number, z: number) {
+  return clamp((LADDER.foot - treeDepth(x, z) - 0.055) / (LADDER.foot - LADDER.top - 0.11));
+}
+export const treeSeat = (side: number) => treePoint(side * 0.352, -1.02);
+
 // --- Places the brothers use -------------------------------------------
 export const SPOT = {
   stageNori: [-0.62, -0.36] as P2,
@@ -235,6 +252,7 @@ export interface Obstacle {
 }
 /** Things to walk around rather than through. */
 export const OBSTACLES: readonly Obstacle[] = [
+  { x: treePoint(-1.72, 0.1)[0], z: treePoint(-1.72, 0.1)[1], r: 0.43 },
   { x: FIRE[0], z: FIRE[1], r: 0.62 },
   { x: BELL[0], z: BELL[1], r: 0.3 },
   { x: COLLECTOR[0], z: COLLECTOR[1], r: 0.75 },
