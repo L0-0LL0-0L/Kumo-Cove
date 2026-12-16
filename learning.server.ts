@@ -1,3 +1,4 @@
+// Replay only elapsed activity time before selecting observations for the next two prompts.
 import { beatsForInterval } from "./contract";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "./database-types";
