@@ -6,6 +6,8 @@ Nori is seven minutes older. He checks the tent ropes before bed and always give
 
 Their parents rowed through the two sea arches and left the twins on Bellwake with an orange, a sheet of sailcloth and a cracked brass bell. The brothers once rang it towards the sea, waiting for an answer. Now they use it to find each other in a downpour. **Two taps mean “I’m here.”**
 
+[Visit Kumo Cove](https://kumocove.bond/) · [Follow the treasure map](https://kumocove.bond/?view=finds) · [Watch Two Captains](https://kumocove.bond/?duel=1)
+
 ## A visit to Bellwake
 
 Open the game and watch the brothers decide what to do. They chase each other, play catch, look for shells, share bamboo, collect rainwater and take shelter together. On warm days they paddle in the inlet east of camp. Miso starts the splash fight. Nori always says he won’t join in. Twice a day, as the tide drops, the submerged path to the arches emerges. A full day lasts twelve minutes.
@@ -28,9 +30,11 @@ Open the game and watch the brothers decide what to do. They chase each other, p
 
 ## Two Captains
 
-Miso brings a pair of green stems to life with the same two notes the brothers once used to find each other in the rain. He and Nori snap a stem each, carry them down to the shore and bow. They take turns tapping the sticks until both declare themselves captain.
+Miso brings a pair of green stems to life with the same two notes the brothers once used to find each other in the rain. He and Nori snap a stem each, carry them down to the shore and bow. Miso opens with a spin. Nori answers with a leap. A somersault, a twisting turn and two mirrored flips leave amber and teal arcs above the wet sand. Six wooden notes end with the two taps of the camp bell. Both brothers declare themselves captain.
 
 ![Two Captains on the beach](./bambooPlay.webp)
+
+![The twins turn together above the beach](./bambooMirror.webp)
 
 Three little bluebirds visit in dry daylight. They peck and hop until Miso starts running. Each bird reacts to the closest cub and the movement of its flock. Nori follows just behind, then waves them off.
 
