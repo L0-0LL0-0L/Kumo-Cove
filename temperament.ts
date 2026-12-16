@@ -25,6 +25,7 @@ const zones = [
   "reef",
   "ridge",
   "western shore",
+  "treehouse",
   "palm forest",
   "northern coast",
   "southern coast",
@@ -36,6 +37,7 @@ export const wants = [
   "rest",
   "birds",
   "tag",
+  "treehouse",
   "duel",
   "toss",
   "bottle",
@@ -129,7 +131,8 @@ export function sense(
   const risk = rain > 0.23 || hour > 19.6 || hour < 5.65 || n.warmth < 0.32;
   const play = ["tag", "duel", "birds", "toss", "swim"].includes(activity);
   const wasAlone = m.separation;
-  m.zone = surroundings(t);
+  const settled = t.gesture === "horizon";
+  m.zone = settled || t.gesture === "join" || t.gesture === "climb" ? "treehouse" : surroundings(t);
   m.separation = d;
   const lonely = far && !play && t.posture !== "curl" && activity !== "arches";
   const safeWork = !risk && n.energy > 0.35 && n.hunger > 0.31;
@@ -147,29 +150,33 @@ export function sense(
   m.mood =
     t.posture === "curl" || n.energy < 0.23
       ? "Drowsy"
-      : n.hunger < 0.225
-        ? "Hungry"
-        : lonely
-          ? "Lonely"
-          : risk && m.zone !== "tent"
-            ? "Uneasy"
-            : m.zone === "tent" || (m.zone === "campfire" && close)
-              ? "Cosy"
-              : m.delight > 0.805 || t.reaction !== "none"
-                ? "Delighted"
-                : play
-                  ? big && n.play > 0.65
-                    ? "Content"
-                    : "Playful"
-                  : big
-                    ? activity === "explore" || activity === "bottle" || m.zone === "surf"
-                      ? "Curious"
-                      : "Watchful"
-                    : activity === "rest" || n.energy < 0.42
+      : settled && close
+        ? big
+          ? "Content"
+          : "Cosy"
+        : n.hunger < 0.225
+          ? "Hungry"
+          : lonely
+            ? "Lonely"
+            : risk && m.zone !== "tent"
+              ? "Uneasy"
+              : m.zone === "tent" || (m.zone === "campfire" && close)
+                ? "Cosy"
+                : m.delight > 0.805 || t.reaction !== "none"
+                  ? "Delighted"
+                  : play
+                    ? big && n.play > 0.65
                       ? "Content"
-                      : m.zone === "beach" && n.play < 0.48
-                        ? "Playful"
-                        : "Curious";
+                      : "Playful"
+                    : big
+                      ? activity === "explore" || activity === "bottle" || m.zone === "surf"
+                        ? "Curious"
+                        : "Watchful"
+                      : activity === "rest" || n.energy < 0.42
+                        ? "Content"
+                        : m.zone === "beach" && n.play < 0.48
+                          ? "Playful"
+                          : "Curious";
   const adventurous = m.mood === "Curious" || m.mood === "Playful";
   const reunited = wasAlone > radius(m) && close;
   // Gradually grow more comfortable ranging out on successful solo trips.
@@ -213,6 +220,7 @@ export interface Situation {
   swim: boolean;
   arches: boolean;
   birds: boolean;
+  loft?: "build" | "rest" | undefined;
   duel: boolean;
   bottle: boolean;
   explore: boolean;
@@ -253,6 +261,13 @@ export function consider(m: Mind, t: Twin, s: Situation, curiosity: number, care
     if (s.project && open) v[s.project] = 2.55 + care / 105 + (atCamp ? 0.25 : 0);
     if (s.swim && open) v.swim = 2.68 + bold * 0.52 + (shore ? 0.45 : 0);
     if (s.birds && open) v.birds = 2.54 + bold * 0.42 + fun + (shore ? 0.52 : 0);
+    if (s.loft && n.hunger > 0.21 && n.energy > 0.16 && n.warmth > 0.21) {
+      const comfort = m.company + (m.mood === "Uneasy" || m.mood === "Lonely" ? 0.85 : 0);
+      v.treehouse =
+        s.loft === "build"
+          ? 5.8 + (big ? care : curiosity) / 100 + comfort / 2
+          : 1.62 + comfort + (1 - n.energy) * 1.6 + (s.hour >= 17.3 ? 1.8 : 0);
+    }
     if (s.duel && open) v.duel = 2.6 + fun + care / 130 + (atCamp ? 0.56 : 0);
     if (s.bottle && open) v.bottle = 2.76 + (shore ? 0.42 : 0) + (big ? 0.37 : 0);
     if (s.explore && open) v.explore = 2.97 + bold * 0.64 + (m.mood === "Curious" ? 0.33 : 0);
