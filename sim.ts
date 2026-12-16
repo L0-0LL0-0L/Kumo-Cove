@@ -4,6 +4,20 @@
  * Pure TypeScript: no rendering, no DOM. The renderer only draws this state.
  */
 import {
+  available,
+  chooseFind,
+  Haul,
+  highWater,
+  KITS,
+  kitReady,
+  landings,
+  PARTS,
+  readYard,
+  stored,
+  type Yard,
+} from "./salvage";
+import { YARD, cubbyX, yardSpot } from "./world";
+import {
   freshLife,
   nextAddition,
   type Treehouse,
@@ -234,6 +248,12 @@ export class Simulation {
     const project =
       this.elapsed > 55 && this.elapsed - this.lastProject > 52 ? nextWork(this.life) : null;
     return {
+      salvage:
+        beach &&
+        this.elapsed > (this.hostedUntil > this.elapsed ? 5 : 82) &&
+        this.elapsed - this.lastHaul > 84 &&
+        this.ashore.some((f) => available(this.life.yard, f)) &&
+        (this.weatherChoice !== "auto" || weatherAt(this.day, this.naturalHour + 0.84) !== "rain"),
       loft: this.treeWish,
       day: this.day,
       hour: this.hour,
@@ -282,6 +302,19 @@ export class Simulation {
       sense(c.mind, t, this.brother(t), this.weather.rain, this.hour, this.activity, dt);
       this.wishes[t.id] = consider(c.mind, t, this.scene(), c.curiosity, c.care);
     }
+  }
+  readonly haul = new Haul();
+  private lastHaul = -Infinity;
+  private shore = landings(0);
+  private rackOnly = false;
+  get ashore() {
+    const wave = highWater(this.worldSeconds);
+    if (this.shore[0]!.wave !== wave) this.shore = landings(wave);
+    return this.shore;
+  }
+  receiveYard(raw: Yard) {
+    const remote = readYard(raw);
+    if (remote) this.life.yard = this.life.yard.map((stamp, i) => Math.max(stamp, remote[i]!));
   }
   private nextBottle = 59;
   private playRequest: Invitation | null = null;
@@ -540,7 +573,10 @@ export class Simulation {
       this.leaveTree();
       return;
     }
-    if (this.activity === id && this.script && !point) return;
+    if (this.activity === "salvage" && id === "salvage" && this.script) {
+      if (this.haul.phase !== "admire" && this.haul.phase !== "visit") return;
+    } else if (this.activity === id && this.script && !point) return;
+    this.rackOnly = id === "salvage" && !!point;
     this.journey.waypoint = id === "explore" && point ? point : null;
     if (this.activity === "swim") this.headingHome = true;
     this.swimRequested = false;
@@ -613,6 +649,7 @@ export class Simulation {
     }
     if (
       this.perch !== "off" ||
+      (this.haul.phase !== "off" && this.script) ||
       this.playRequest ||
       this.swimRequested ||
       ((this.activity === "birds" || this.activity === "duel" || this.journey.busy) &&
@@ -657,6 +694,8 @@ export class Simulation {
     )
       return false;
     if (
+      (id === "salvage" &&
+        (!this.playWeather || !this.ashore.some((f) => available(this.life.yard, f)))) ||
       (id === "treehouse" && (!this.playWeather || this.elapsed - this.lastTreeVisit < 70)) ||
       ((id === "plant" || id === "patch") && !ready(this.life.camp, id)) ||
       ((id === "explore" || id === "bottle") && !this.playWeather) ||
@@ -865,6 +904,7 @@ export class Simulation {
     if (dt <= 0) return;
     this.elapsed += dt;
     if (this.perch !== "off") this.perchAge += dt;
+    if (this.haul.phase !== "off") this.haul.age += dt;
     this.worldSeconds += dt;
     this.updateWeather(dt);
     this.updateNeeds(dt);
@@ -1038,10 +1078,14 @@ export class Simulation {
         return;
       }
     }
-    if ((act === "birds" || act === "duel" || this.journey.busy) && this.script) {
+    if (
+      (act === "salvage" || act === "birds" || act === "duel" || this.journey.busy) &&
+      this.script
+    ) {
       if (
         this.intent &&
         this.intent.choice !== act &&
+        act !== "salvage" &&
         !this.journey.busy &&
         !this.manualGame &&
         !this.activeDecision &&
@@ -1106,6 +1150,8 @@ export class Simulation {
       this.lastBirds = this.elapsed;
       this.nextBirds = this.elapsed + 135 + ((this.day * 7 + this.life.count * 11) % 46);
     }
+    this.haul.set("off");
+    if (id === "salvage") this.lastHaul = this.elapsed;
     this.journey.set("idle");
     if (id === "explore") this.nextTreasure = this.elapsed + 276;
     if (id === "bottle") this.nextBottle = this.elapsed + 211;
@@ -1151,6 +1197,8 @@ export class Simulation {
 
   private scriptFor(id: ActivityId): Script {
     switch (id) {
+      case "salvage":
+        return this.salvage();
       case "treehouse":
         return this.treehouse();
       case "explore":
@@ -1261,6 +1309,9 @@ export class Simulation {
         who: this.leader ?? who,
         low: causewayOpen(this.tide),
         decision: !!this.activeDecision,
+        ...(kind === "salvage" && this.haul.find
+          ? { part: this.haul.find.part, wave: this.haul.find.wave }
+          : {}),
       });
       if (!event) return;
     }
@@ -1386,8 +1437,10 @@ export class Simulation {
   }
 
   private route(t: Twin, target: P2): P2[] {
-    const offshoreNow = inland(t.x, t.z) < 0.6;
-    const offshoreTarget = inland(target[0], target[1]) < 0.6;
+    const offshore = (x: number, z: number) =>
+      inland(x, z) < 0.6 && !(dist(x, z, ...YARD) < 3.5 && heightAt(x, z) > 0.32);
+    const offshoreNow = offshore(t.x, t.z);
+    const offshoreTarget = offshore(...target);
     if (!offshoreNow && !offshoreTarget) return [target];
     const nearest = (x: number, z: number) => {
       let best = Infinity;
@@ -1801,6 +1854,167 @@ export class Simulation {
     this.say("A pair of footprints leads them back to camp.");
     yield* this.par(this.go(n, route(-1, true), 2.44, 0), this.go(m, route(1, true), 2.46, 0));
     j.set("idle");
+  }
+  /** Follow a particular piece of flotsam all the way to the shelf.
+   * The beach can change mid-walk. Once lifted, the find travels with its carrier. */
+  private *scout(t: Twin, destination: P2, choice: number): Script {
+    // On a longer walk, the other brother can check his own stretch
+    // first. He leaves a second object where it is for a later trip.
+    const other = chooseFind(
+      this.life.yard,
+      this.ashore.filter((f) => f.part !== choice),
+      t.id,
+    );
+    if (
+      other &&
+      dist(t.x, t.z, ...destination) > 9 &&
+      dist(...other.at, ...destination) > 3.5 &&
+      dist(t.x, t.z, ...other.at) < dist(t.x, t.z, ...destination) &&
+      this.life[t.id].mind.mood !== "Uneasy"
+    ) {
+      const [x, z] = other.at;
+      yield* this.go(t, [x - 0.56, z], 2.08, Math.PI / 2);
+      this.lookAt(t, x, z, 0.12);
+      this.g(t, "bend");
+      yield* this.wait(1.42);
+      this.g(t, "none");
+    }
+    yield* this.go(t, destination, 2.1, 0.42);
+  }
+  private *salvage(): Script {
+    const h = this.haul,
+      yard = () => this.life.yard;
+    h.carrier = this.leader ?? ((this.life.nori.practice.salvage ?? 0) % 2 ? "miso" : "nori");
+    const lead = this.twin(h.carrier),
+      mate = this.brother(lead);
+    const name = TWIN_NAME[lead.id],
+      helper = TWIN_NAME[mate.id];
+    const visit = this.manualGame && this.rackOnly;
+    this.rackOnly = false;
+    const near = (t: Twin, p: P2, r = 0.18) => dist(t.x, t.z, ...p) <= r;
+    for (let attempt = 0; attempt < 3 && !visit; attempt++) {
+      const find = chooseFind(yard(), this.ashore, lead.id);
+      if (!find) break;
+      h.find = find;
+      h.set("search");
+      this.say("The tide has left something for the twins. Could it help the old ship?");
+      const [x, z] = find.at,
+        stand: P2 = [x - 0.53, z + 0.04],
+        watch: P2 = [x - 0.36, z - 0.94];
+      yield* this.par(this.go(lead, stand, 2.15, Math.PI / 2), this.scout(mate, watch, find.part));
+      // Let the first brother recover his footing if the other brushed past him.
+      if (!near(lead, stand) || !near(mate, watch))
+        yield* this.par(this.go(lead, stand, 1.3, Math.PI / 2), this.go(mate, watch, 1.3, 0.42));
+      if (!near(lead, stand) || !near(mate, watch)) return;
+      // A first snapshot can arrive while the brothers are already on the move.
+      if (!available(yard(), find) || find.wave !== highWater(this.worldSeconds)) {
+        h.find = undefined;
+        continue;
+      }
+      const [part, use] = PARTS[find.part]!;
+      h.set("inspect");
+      this.g(mate, "dig");
+      this.lookAt(mate, x, z, 0.14);
+      this.lookAt(lead, x, z, 0.12);
+      this.say(
+        name + " spots the " + part.toLowerCase() + ". " + helper + " brushes off the sand.",
+      );
+      yield* this.wait(1.28);
+      this.g(lead, "bend");
+      yield* this.wait(0.57);
+      this.g(lead, "hold");
+      h.set("lift");
+      this.g(mate, "none");
+      mate.look = "brother";
+      this.say(name + "’s idea for the " + part.toLowerCase() + "? " + use);
+      yield* this.wait(2.92);
+      break;
+    }
+    const item = h.find;
+    const offset = item ? cubbyX(item.part) : -0.53;
+    const side = offset < 0 ? 1 : -1;
+    const target = yardSpot(offset - (item ? 0.28 : 0)),
+      along = yardSpot(offset + side * 1.19, 1.13);
+    const approachAngle = item ? Math.PI - 0.39 : Math.PI;
+    const lane = (t: Twin, shift: number, end: P2) => {
+      const route: P2[] = [];
+      if (t.z > -7.9) route.push([4.07 + shift, -7.8]);
+      if (t.z > -10.65) route.push([4.38 + shift, -10.6]);
+      route.push(end);
+      return this.go(t, route, item ? 1.79 : 2.07, t === lead ? approachAngle : Math.PI);
+    };
+    h.set(item ? "carry" : "visit");
+    this.say(
+      item
+        ? name + " carries the " + PARTS[item.part]![0].toLowerCase() + " to Someday Yard."
+        : "Two bunks, one bell. The brothers check their plans for the wreck.",
+    );
+    yield* this.par(lane(lead, -side * 0.4, target), lane(mate, side * 0.4, along));
+    if (!near(lead, target) || !near(mate, along))
+      yield* this.par(
+        this.go(lead, target, 1.3, approachAngle),
+        this.go(mate, along, 1.3, Math.PI),
+      );
+    if (!near(lead, target) || !near(mate, along)) return;
+    if (item) {
+      h.set("place");
+      this.lookAt(lead, ...yardSpot(offset, 0.18), 0.5);
+      this.g(mate, "point");
+      if (item.part % 3 === 0) this.g(lead, "bend");
+      yield* this.wait(1.06);
+      const fresh = yard()[item.part] === -1;
+      const delivered = available(yard(), item) && this.playWeather;
+      if (delivered) {
+        this.remember(
+          lead.id,
+          "salvage",
+          undefined,
+          undefined,
+          undefined,
+          "the " + PARTS[item.part]![0].toLowerCase(),
+        );
+        this.events.push({ type: "wood", sound: "tap", index: item.part % 3 });
+        this.effects = { bond: 0.013, play: 0.006 };
+      }
+      const kit = Math.floor(item.part / 3);
+      this.say(
+        (!delivered
+          ? "This one is already on the shelf."
+          : !fresh
+            ? "A spare for the " + KITS[kit]!.toLowerCase() + "."
+            : kitReady(yard(), kit)
+              ? KITS[kit] + " kit complete!"
+              : PARTS[item.part]![0] + " safely stowed.") +
+          " " +
+          stored(yard()) +
+          " of 12 finds at Someday Yard.",
+      );
+    } else
+      this.say(
+        stored(yard()) +
+          " of 12 finds saved. " +
+          (this.ashore.some((f) => available(yard(), f))
+            ? "There’s more along the shore."
+            : "The next high tide might bring more."),
+      );
+    h.set("admire");
+    this.g(lead, "none");
+    this.g(mate, "none");
+    yield* this.par(
+      this.go(lead, yardSpot(-side * 1.23, 1.36), 1.1, side * 1.04),
+      this.go(mate, yardSpot(side * 1.23, 1.36), 1.1, -side * 1.04),
+    );
+    lead.look = mate.look = "brother";
+    this.g(mate, "cheer");
+    yield* this.wait(2);
+    this.g(mate, "none");
+    this.say(
+      stored(yard()) === PARTS.length
+        ? "Four kits are ready. The ship still needs mending and a sea trial."
+        : "Miso draws a little flag. Nori adds two paw prints, side by side.",
+    );
+    yield* this.wait(3.6);
+    h.set("off");
   }
   private *messageInTheSurf(): Script {
     const { nori: n, miso: m, journey: j } = this;
