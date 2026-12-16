@@ -1,3 +1,4 @@
+// Keep on-device narration optional and preserve the speaker for every caption.
 import { useEffect, useState, useRef } from "react";
 import type { Island } from "./island";
 import type { Line } from "./minds";
