@@ -1,3 +1,5 @@
+// Chart points and the live cub markers share island coordinates. Only a real arrival unlocks a
+// find.
 import { useSyncExternalStore } from "react";
 import { Coins, Compass, Gem, Mail, TentTree } from "lucide-react";
 import {
