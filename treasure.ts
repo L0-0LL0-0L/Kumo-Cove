@@ -1,3 +1,4 @@
+// Show rewards only after the simulation records a completed discovery.
 /** Brass-bound salvage, corked sea glass, and pendants fitted to the cubs' chests. */
 import * as THREE from "three";
 import { cacheSite, JEWELS, TIDELINE } from "./exploration";
