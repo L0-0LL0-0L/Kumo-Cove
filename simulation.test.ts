@@ -9,6 +9,8 @@ import type { ActivityId, Needs } from "./types";
 import { daySchedule, weatherAt } from "./weather";
 import {
   ARCHES,
+  TREE_AZ,
+  LOFT_Y,
   TIDAL_ROUTE,
   WRECK_LOOKOUT,
   WRECK,
@@ -593,4 +595,127 @@ describe("games on the sand", () => {
       expect(sim.decisionCount).toBe(2);
     });
   }
+});
+describe("The Quiet Branch", () => {
+  function climb(light: "noon" | "night" | "sunset" = "sunset") {
+    const sim = new Simulation({ seed: 581, now: () => 560000 });
+    sim.setWeather("clear");
+    sim.setTime(light);
+    sim.requestGame("treehouse");
+    return sim;
+  }
+  function waitFor(sim: Simulation, phase: Simulation["perch"], limit = 38) {
+    for (let i = 0; i < limit / DT && sim.perch !== phase; i++) sim.step(DT);
+    expect(sim.perch).toBe(phase);
+  }
+  it("climbs each rung, builds once, then sits facing the water and restores both brothers", () => {
+    const sim = climb();
+    waitFor(sim, "up");
+    let prev = sim.treeFloor(sim.nori),
+      highest = prev;
+    run(sim, 3.5, () => {
+      const y = sim.treeFloor(sim.nori);
+      expect(y).toBeGreaterThanOrEqual(prev - 0.01);
+      expect(Math.abs(y - prev)).toBeLessThan(0.055);
+      highest = Math.max(highest, y);
+      prev = y;
+    });
+    expect(highest).toBeGreaterThan(LOFT_Y - 0.27);
+    waitFor(sim, "work");
+    expect(sim.life.treehouse.days).toBe(0);
+    expect(sim.twins.every((t) => t.gesture === "join")).toBe(true);
+    waitFor(sim, "quiet");
+    expect(sim.life.treehouse).toEqual({ days: 1, lastDay: sim.day });
+    expect(sim.memories.some((m) => m.text.includes("woven cushions"))).toBe(true);
+    for (const t of sim.twins) {
+      expect(t.posture).toBe("sit");
+      expect(t.gesture).toBe("horizon");
+      expect(Math.cos(t.heading - TREE_AZ)).toBeLessThan(-0.98);
+      expect(sim.treeFloor(t)).toBeGreaterThan(LOFT_Y);
+      t.needs.energy = 0.56;
+      t.needs.bond = 0.6;
+    }
+    run(sim, 7);
+    expect(sim.life.nori.mind.mood).toBe("Content");
+    expect(sim.life.miso.mind.mood).toBe("Cosy");
+    expect(sim.twins.every((t) => t.needs.energy > 0.61 && t.needs.bond > 0.66)).toBe(true);
+    expect(sim.life.events.some((e) => e.kind === "horizon")).toBe(true);
+    sim.leaveTree();
+    waitFor(sim, "off");
+    for (const t of sim.twins) expect(sim.treeFloor(t)).toBeCloseTo(heightAt(t.x, t.z));
+    sim.requestGame("treehouse");
+    waitFor(sim, "quiet");
+    expect(sim.life.events.filter((e) => e.kind === "treehouse")).toHaveLength(1);
+    expect(sim.life.treehouse.days).toBe(1);
+  });
+  it("carries the same structure through a reload, the next dawn and shared snapshots", () => {
+    const sim = climb("noon");
+    waitFor(sim, "work");
+    sim.receiveTreehouse({ days: 1, lastDay: sim.day });
+    waitFor(sim, "quiet");
+    expect(sim.life.treehouse.days).toBe(1);
+    const younger = new Simulation({ now: () => 560000 });
+    younger.restore(JSON.parse(JSON.stringify(sim.serialize())));
+    expect(younger.life.treehouse).toEqual(sim.life.treehouse);
+    younger.receiveTreehouse({ days: 0, lastDay: -1 });
+    younger.catchUp(DAY_SECONDS);
+    expect(younger.life.treehouse.days).toBe(1);
+    younger.setWeather("clear");
+    younger.setTime("sunset");
+    younger.requestGame("treehouse");
+    waitFor(younger, "quiet");
+    expect(younger.life.treehouse).toEqual({ days: 2, lastDay: younger.day });
+    expect(younger.memories.some((m) => m.text.includes("knotted handrail"))).toBe(true);
+  });
+  it.each(["up", "work", "quiet"] as const)(
+    "gets down safely when showers arrive during %s",
+    (phase) => {
+      const sim = climb();
+      waitFor(sim, phase);
+      run(sim, 1.21);
+      sim.setWeather("rain");
+      let height = sim.treeFloor(sim.nori),
+        jump = 0;
+      run(sim, 14, () => {
+        const y = sim.treeFloor(sim.nori);
+        jump = Math.max(jump, Math.abs(height - y));
+        height = y;
+      });
+      expect(jump).toBeLessThan(0.095);
+      expect(sim.perch).toBe("off");
+      expect(sim.life.treehouse.days).toBe(phase === "quiet" ? 1 : 0);
+      expect(sim.twins.every((t) => t.gesture !== "climb")).toBe(true);
+    },
+  );
+  it("waits until the ladder is clear to answer the bell or follow another invitation", () => {
+    const sim = climb();
+    waitFor(sim, "work");
+    sim.tapBell();
+    sim.tapBell();
+    waitFor(sim, "down");
+    expect(sim.activity).toBe("treehouse");
+    waitFor(sim, "off");
+    run(sim, 0.33);
+    expect(sim.activity).toBe("bell");
+    expect(sim.life.treehouse.days).toBe(0);
+    const s = climb();
+    waitFor(s, "quiet");
+    s.requestGame("duel");
+    waitFor(s, "down");
+    waitFor(s, "off");
+    run(s, 0.33);
+    expect(s.activity).toBe("duel");
+  });
+  it("can sit under the stars without earning daylight work", () => {
+    const sim = climb("night");
+    waitFor(sim, "quiet");
+    run(sim, 6);
+    expect(sim.life.treehouse.days).toBe(0);
+    expect(sim.memories.some((m) => m.kind === "horizon")).toBe(true);
+  });
+  it("starts daily work without an invitation on consecutive island days", () => {
+    const sim = new Simulation({ seed: 52 });
+    for (let i = 0; i < DAY_SECONDS * 15 * 2; i++) sim.step(1 / 15);
+    expect(sim.life.treehouse.days).toBeGreaterThanOrEqual(2);
+  });
 });
