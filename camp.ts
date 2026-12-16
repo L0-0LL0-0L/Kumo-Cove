@@ -1,3 +1,4 @@
+// Camp landmarks use the same shore coordinates that guide the brothers home.
 /** The brothers' camp: sailcloth tent, cracked bell, bunting, water collector, fire, lantern and their few things. */
 import * as THREE from "three";
 
