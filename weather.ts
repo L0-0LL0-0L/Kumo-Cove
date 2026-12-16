@@ -1,3 +1,4 @@
+// The same day and hour produce the same forecast in the browser and on the worker.
 /** Deterministic island weather: several fronts a day, each clearing again. */
 import { makeRng } from "./mathx";
 
