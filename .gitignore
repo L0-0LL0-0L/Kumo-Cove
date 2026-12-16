@@ -1,3 +1,4 @@
+# Leave machine-specific files and private settings out of every island release.
 node_modules/
 dist/
 .vite/
