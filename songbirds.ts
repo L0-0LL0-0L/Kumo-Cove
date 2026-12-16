@@ -1,3 +1,4 @@
+// The renderer follows flock state, including landing, hopping and the escape flight.
 /** Three azure visitors. One draw call per articulated part across the flock. */
 import * as THREE from "three";
 import type { BluebirdFlock } from "./bluebirds";
