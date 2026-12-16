@@ -1,3 +1,4 @@
+// Visual rain follows the simulated storm and winds down as the sky clears.
 /** Rain: angled translucent streaks around the camera and little splashes, none of it under the sailcloth. */
 import * as THREE from "three";
 
