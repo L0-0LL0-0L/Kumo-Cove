@@ -1,3 +1,4 @@
+// Check both speaker order and expiry so an unfinished conversation cannot outlive its round.
 import { describe, it, expect } from "vitest";
 import { Conversation, parseWorld } from "./minds";
 import { Simulation } from "./sim";
