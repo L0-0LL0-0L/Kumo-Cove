@@ -1,7 +1,7 @@
 // Chart points and the live cub markers share island coordinates. Only a real arrival unlocks a
 // find.
 import { useSyncExternalStore } from "react";
-import { Coins, Compass, Gem, Mail, TentTree } from "lucide-react";
+import { Anchor, Check, Coins, Compass, Gem, Mail, TentTree } from "lucide-react";
 import {
   BEACHES,
   cacheSite,
@@ -15,7 +15,8 @@ import {
 import { dist, TAU, type P2 } from "./mathx";
 import { TWIN_NAME } from "./story";
 import { nextAddition } from "./life";
-import { inland, TENT, TREE } from "./world";
+import { PARTS, KITS, available, kitReady, stored } from "./salvage";
+import { inland, TENT, TREE, YARD, WRECK } from "./world";
 import type { Island } from "./island";
 
 const belt = (inset: number) =>
@@ -35,7 +36,7 @@ export function Discoveries({ island, close }: { island: Island; close: () => vo
   const s = useSyncExternalStore(island.subscribe, island.getState, island.getState);
   const {
     journey: j,
-    life: { finds: f, treehouse: loft },
+    life: { finds: f, treehouse: loft, yard },
     twins,
   } = island.sim;
   const site =
@@ -43,8 +44,17 @@ export function Discoveries({ island, close }: { island: Island; close: () => vo
       ? j.site
       : cacheSite(s.day, f.boxes);
   const [x, z] = site.point;
+  const saved = stored(yard);
+  const drift = island.sim.ashore.filter(
+    (item) =>
+      available(yard, item) &&
+      !(
+        item === island.sim.haul.find && ["lift", "carry", "place"].includes(island.sim.haul.phase)
+      ),
+  );
   const go = (point?: P2) => {
-    if (point && dist(...point, ...TREE) < 3.7) island.play("treehouse");
+    if (point && dist(...point, ...YARD) < 4) island.play("salvage", YARD);
+    else if (point && dist(...point, ...TREE) < 3.7) island.play("treehouse");
     else if (point && dist(...point, ...TIDELINE) < 4) island.play("bottle");
     else island.play("explore", point && dist(...point, x, z) > 4 ? point : undefined);
     close();
@@ -59,19 +69,19 @@ export function Discoveries({ island, close }: { island: Island; close: () => vo
         </span>
       </div>
       <svg
-        viewBox="-71 -44 95 80"
+        viewBox="-71 -44 101 80"
         className="cursor-crosshair w-full rounded-[1.15rem] border-[1.5px] border-ink/65 bg-[#a3ded8]"
         role="img"
         aria-label={
           "Island chart. Treasure at " +
           site.name +
-          ". The Quiet Branch treehouse is south of camp. Tap the island for a walk."
+          ". The Quiet Branch treehouse is south of camp. Someday Yard overlooks the shipwreck. Tap the island for a walk."
         }
         onClick={(e) => {
           const m = e.currentTarget.getScreenCTM();
           if (!m) return;
           const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
-          if (inland(p.x, p.y) >= -1) go([p.x, p.y]);
+          if (dist(p.x, p.y, ...YARD) < 4 || inland(p.x, p.y) >= -1) go([p.x, p.y]);
         }}
       >
         <g fill="none" stroke="#f8f6cf" strokeWidth=".48" opacity=".86">
@@ -172,6 +182,36 @@ export function Discoveries({ island, close }: { island: Island; close: () => vo
             strokeLinecap="round"
           />
         </g>
+        <path
+          d="M7.8 -14 Q12 -22 20 -24"
+          fill="none"
+          stroke="#316967"
+          strokeWidth=".55"
+          strokeLinecap="round"
+          strokeDasharray=".86 1.38"
+        />
+        <g transform={"translate(" + WRECK.join(" ") + ") rotate(12)"}>
+          <title>The shipwreck</title>
+          <path d="M-4 .1H3.8L2.36 2.4H-2.6Z" fill="#7d4327" />
+          <path d="M0 0V-4.7" stroke="#573627" strokeWidth=".52" />
+          <path d="M-.35 -4.56L-3.12 -.58H-.35ZM.38 -3.93V-.78H2.49Z" fill="#ffefd0" />
+          <path d="M-4 2.32q1 -.4 2 0t2 0t2 0t2 0" fill="none" stroke="#f4fde6" strokeWidth=".71" />
+        </g>
+        <g transform={"translate(" + YARD.join(" ") + ")"}>
+          <title>Someday Yard</title>
+          <circle r="3.51" fill="#fff6d5" stroke="#175e61" strokeWidth=".44" />
+          <path
+            d="M0 -1.3V2.35M-1.42 -.66H1.42M-2.03 .7Q0 4 2.03 .7"
+            stroke="#185758"
+            strokeWidth=".65"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <circle cy="-1.75" r=".59" fill="none" stroke="#185758" strokeWidth=".55" />
+          <text x="4.25" y="1.1" fill="#174b4b" fontSize="3" fontWeight="800">
+            Yard
+          </text>
+        </g>
         <g transform={"translate(" + TREE.join(" ") + ")"}>
           <title>The Quiet Branch treehouse</title>
           <circle r="3.48" fill="#fff5d1" stroke="#205542" strokeWidth=".42" />
@@ -212,6 +252,109 @@ export function Discoveries({ island, close }: { island: Island; close: () => vo
           <Mail size={16} /> Read a bottle
         </button>
       </div>
+      <section
+        className="mt-3 rounded-2xl border border-ink/20 bg-[#dbefe9] p-3"
+        aria-label="Someday Yard"
+      >
+        <div className="flex items-center gap-1.5">
+          <Anchor size={18} color="#176362" />
+          <h3 className="font-story text-lg">Someday Yard</h3>
+          <span className="ml-auto rounded-full bg-white/70 px-2 py-1 text-xs font-extrabold">
+            {saved} / {PARTS.length}
+          </span>
+        </div>
+        <p className="mt-1 text-[.8rem]">
+          Nori drew a cabin with two bunks. Miso drew a bell between them. They’re saving what they
+          can to mend the wreck and sail away together.
+        </p>
+        <div className="mt-2 flex gap-1.5">
+          {KITS.map((k, j) => (
+            <div key={k} className="flex-1">
+              <p className="text-[.72rem] font-extrabold">{k}</p>
+              <div className="mt-1 flex gap-0.5">
+                {yard.slice(j * 3, j * 3 + 3).map((stamp, i) => (
+                  <span
+                    key={i}
+                    className={
+                      "h-1.5 flex-1 rounded-full " +
+                      (stamp < 0
+                        ? "bg-ink/15"
+                        : kitReady(yard, j)
+                          ? "bg-[#c27a1d]"
+                          : "bg-[#0a7876]")
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        {saved === PARTS.length && (
+          <p className="mt-2 text-[.78rem] font-bold">
+            Four kits packed. The ship still needs repairs and a sea trial.
+          </p>
+        )}
+        <details className="my-2 rounded-xl bg-white/50 px-2.5 py-2">
+          <summary className="cursor-pointer text-[.8rem] font-extrabold">
+            Repair list and the twins’ ideas
+          </summary>
+          {KITS.map((k, j) => (
+            <section key={k} className="mt-2">
+              <h4 className="text-[.76rem] font-extrabold text-[#145f60]">
+                {k}
+                {kitReady(yard, j) ? " · Ready" : ""}
+              </h4>
+              {PARTS.slice(j * 3, j * 3 + 3).map(([part, use], n) => {
+                const found = yard[j * 3 + n]! >= 0;
+                return (
+                  <div key={part} className="mt-1 flex items-start gap-1.5 text-[.75rem]">
+                    <span
+                      className={
+                        "mt-0.5 grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full " +
+                        (found ? "bg-[#186961] text-white" : "border border-ink/35")
+                      }
+                    >
+                      {found && <Check size={11} strokeWidth={3} />}
+                    </span>
+                    <div>
+                      <b>{part}</b>
+                      <span className="sr-only">{found ? " stowed" : " missing"}</span>
+                      <br />
+                      {use}
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          ))}
+        </details>
+        <p className="my-2 text-[.77rem]">
+          {drift.length ? (
+            <>
+              <b>On the sand</b> · {drift.map((f) => PARTS[f.part]![0].toLowerCase()).join(", ")}.
+            </>
+          ) : (
+            "The next high tide will bring three more finds."
+          )}{" "}
+          High water comes at 08:00 and 20:00 on the island clock.
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            className={button + " bg-saffron"}
+            onClick={() => {
+              island.play("salvage");
+              close();
+            }}
+            disabled={!drift.length}
+          >
+            {drift.length ? "Search the shore" : "Waiting for tide"}
+          </button>
+          <button type="button" className={button + " bg-white/60"} onClick={() => go(YARD)}>
+            Visit the yard
+          </button>
+        </div>
+      </section>
       <section className="mt-3 rounded-2xl border border-ink/20 bg-[#e4efd7] p-3">
         <h3 className="font-story text-lg">The Quiet Branch</h3>
         <p className="mt-1 text-[.8rem]">
