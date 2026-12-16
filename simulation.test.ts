@@ -1,3 +1,4 @@
+// Allow the full airborne sequence to finish before checking the next hosted decision.
 import { describe, expect, it } from "vitest";
 
 import { loadSave, writeSave } from "./persist";
@@ -541,7 +542,7 @@ describe("games on the sand", () => {
     const phases = new Set<string>();
     const wood: string[] = [];
     let carried = 0;
-    run(sim, 25, () => {
+    run(sim, 30, () => {
       phases.add(sim.gamePhase);
       if (sim.gamePhase === "carry" && sim.twins.every((t) => t.carry === "stick" && t.speed > 0.8))
         carried++;
@@ -584,7 +585,7 @@ describe("games on the sand", () => {
       run(sim, 8);
       expect(sim.activeDecision).toBe("one");
       sim.plan("tag", 55, "two", "nori");
-      run(sim, 19);
+      run(sim, activity === "duel" ? 24 : 19);
       expect(sim.life.events.find((e) => e.kind === activity)).toMatchObject({
         decision: true,
         who: "miso",
