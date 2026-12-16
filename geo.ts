@@ -1,3 +1,4 @@
+// Shared mesh builders keep repeated static details out of the per-frame animation path.
 /** Procedural low-poly geometry helpers. Everything on the island is shaped here, in code. */
 import * as THREE from "three";
 
