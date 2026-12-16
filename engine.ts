@@ -5,11 +5,21 @@ import * as THREE from "three";
 import { angleDiff, clamp, damp, smoothstep } from "./mathx";
 import type { Simulation } from "./sim";
 import { waterTrails } from "./spray";
-import { inLagoon, seaSurface, TENT_FRONT, heightAt, sheltered, WRECK_LOOKOUT } from "./world";
+import {
+  TREE_AZ,
+  treeDepth,
+  inLagoon,
+  seaSurface,
+  TENT_FRONT,
+  heightAt,
+  sheltered,
+  WRECK_LOOKOUT,
+} from "./world";
 
 import type { Ambience } from "./audio";
 import { createSongbirds } from "./songbirds";
 import { createTreasure } from "./treasure";
+import { createTreehouse } from "./treehouse";
 import { createCaptains } from "./captains";
 import { CameraRig } from "./camera";
 import { createProjects } from "./garden";
@@ -52,6 +62,7 @@ export class Engine {
   private camp: Camp;
   private songbirds: ReturnType<typeof createSongbirds>;
   private treasure: ReturnType<typeof createTreasure>;
+  private tree: ReturnType<typeof createTreehouse>;
   private captains: ReturnType<typeof createCaptains>;
   private projects: ReturnType<typeof createProjects>;
   private critters: Critters;
@@ -129,7 +140,7 @@ export class Engine {
     this.canvas.setAttribute("role", "img");
     this.canvas.setAttribute(
       "aria-label",
-      "Kumo Cove on Bellwake Island. Two panda cub brothers, Nori and Miso, at their beach camp. Drag to look around, scroll or pinch to zoom, tap a brother to say hello, tap the hanging bell twice to call them together.",
+      "Kumo Cove on Bellwake Island. Two panda cub brothers, Nori and Miso, at their beach camp. Drag to look around, scroll or pinch to zoom, tap a brother to say hello, tap the hanging bell twice to call them together. Press T to visit their treehouse or climb down.",
     );
     opts.container.appendChild(this.canvas);
 
@@ -182,6 +193,9 @@ export class Engine {
     this.disposables.push(shades, shades.mesh);
     this.songbirds = createSongbirds(this.mats, shades.mesh);
     this.captains = createCaptains(this.mats);
+    this.tree = createTreehouse(this.mats);
+    this.scene.add(this.tree.group);
+    this.disposables.push(this.tree);
     this.scene.add(this.songbirds.group, this.captains.group);
     this.disposables.push(this.songbirds, this.captains);
     for (let i = 0; i < 2; i++) {
@@ -449,7 +463,7 @@ export class Engine {
         surface,
         phase,
         speaking: sim.speaking === twin.id && twin.dive < 0.15,
-        ground: heightAt(twin.x, twin.z) + (sheltered(twin.x, twin.z) ? 0.045 : 0),
+        ground: sim.treeFloor(twin) + (sheltered(twin.x, twin.z) ? 0.045 : 0),
         brotherHead: other.headWorld,
         camera: camPos,
         orange: this.orange.position,
@@ -469,9 +483,10 @@ export class Engine {
       const s = t.posture === "stand" ? 0.3 : 0.44;
       b.position.set(
         rig.centreWorld.x,
-        heightAt(t.x, t.z) + (sheltered(t.x, t.z) ? 0.075 : 0.03),
+        sim.treeFloor(t) + (sheltered(t.x, t.z) ? 0.075 : 0.03),
         rig.centreWorld.z,
       );
+      b.visible = t.gesture !== "climb";
       b.scale.set(s, 1, s);
     });
 
@@ -491,6 +506,7 @@ export class Engine {
     this.songbirds.update(sim.flock, this.calm);
     this.treasure.update(sim, time, night, this.calm);
     this.captains.update(sim, nori, miso, this.calm);
+    this.tree.update(sim, nori, miso, time, night, this.calm);
     this.projects.update(sim.life.camp, dt);
     this.camp.update(dt, time, night, w.rain, wind.uWind.value, this.windDir);
     this.critters.update(dt, time, night, this.tide, sim.twins, this.calm);
@@ -498,7 +514,7 @@ export class Engine {
 
     this.mid.set(
       (sim.nori.x + sim.miso.x) / 2,
-      (heightAt(sim.nori.x, sim.nori.z) + heightAt(sim.miso.x, sim.miso.z)) / 2,
+      (sim.treeFloor(sim.nori) + sim.treeFloor(sim.miso)) / 2,
       (sim.nori.z + sim.miso.z) / 2,
     );
     // separation as seen across the screen
@@ -534,7 +550,7 @@ export class Engine {
     if (this.rig.acrobatics > 0.05)
       this.rig.hintAz = this.calm ? 0 : 0.095 * Math.sin(sim.gameTime * 1.18);
     const j = sim.journey;
-    const far = Math.hypot(this.mid.x, this.mid.z) > 12;
+    const far = Math.hypot(this.mid.x, this.mid.z) > 12 && sim.perch === "off";
     this.rig.hike = damp(
       this.rig.hike,
       (j.walking && j.age > 0.7) || (far && !j.busy) ? 1 : 0,
@@ -582,6 +598,15 @@ export class Engine {
       this.mid.z += z * k * 0.47;
       this.mid.y += y * k * 0.5 - 0.12;
       span = Math.max(span, (hi - lo) * 1.19 + 0.43, flock.chasing ? 3.25 : 2.15);
+    }
+    // Pull out for the climb, then settle just behind the brothers at the open gable.
+    const onLadder = sim.twins.some((t) => t.gesture === "climb");
+    const path = sim.perch === "path";
+    const approach = smoothstep(3.88, 1.25, treeDepth(this.mid.x, this.mid.z));
+    this.rig.climb = damp(this.rig.climb, path ? 0.82 : onLadder ? 1 : 0, 2.6, dt);
+    this.rig.horizon = damp(this.rig.horizon, sim.perch === "quiet" ? 1 : 0, 1.24, dt);
+    if (sim.perch !== "off") {
+      this.rig.hintAz = TREE_AZ + (path ? 0.17 - 1.06 * approach : onLadder ? 0.17 : 0);
     }
     this.rig.update(dt, this.mid, span, this.calm, time);
     this.rain.update(dt, w.rain, w.wind, this.windDir, this.rig.camera, this.rig.target, this.tide);
