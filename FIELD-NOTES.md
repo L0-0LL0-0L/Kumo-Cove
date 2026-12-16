@@ -65,3 +65,10 @@ The shared schedule gives each twin a turn at being the one with an idea. One re
 - Revisit the journal after a change in activity. Story chapters should remain stable while observations reflect the world.
 - Start a swim at noon, call the brothers home, then try again in rain. Follow both sets of paws from the water to dry land.
 - Open Talk. Check that the reply comes from the other brother and that you can tell a live exchange from a local one.
+
+
+## Watching the brothers choose
+
+A bell can interrupt an outing, a shower can call off a search, and a tired cub can decide he wants company. The fast local decisions use each brother’s last observation. The shared worker asks for two new proposals every minute. The most useful comparison is between what the pair proposed, what they actually did and which parts each remembers.
+
+For a repeatable check, visit the map, choose an empty patch of the west coast and watch their distance on the walk home. A detour can be worth remembering even when it yields no treasure.
