@@ -1,3 +1,5 @@
+// These background creatures are scenery. The flock that reacts to the twins lives in
+// songbirds.ts.
 /** Small lives that share the island: a red sand crab, circling seabirds and night fireflies. */
 import * as THREE from "three";
 
