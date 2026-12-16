@@ -8,6 +8,27 @@ Their parents rowed through the two sea arches and left the twins on Bellwake wi
 
 [Visit Kumo Cove](https://kumocove.bond/) · [Follow the treasure map](https://kumocove.bond/?view=finds) · [Watch Two Captains](https://kumocove.bond/?duel=1)
 
+## Someday Yard
+
+[Look for a ship part](https://kumocove.bond/?salvage=1&time=noon&weather=clear) · [Visit the yard](https://kumocove.bond/?yard=1&time=noon&weather=clear) · [Check the repair list](https://kumocove.bond/?view=finds)
+
+![A later visit to Someday Yard with all four pennants flying above the twins](./fourPennants.webp)
+
+Nori sketched a cabin with two bunks. Miso drew their cracked bell between them. “What if I need to find you in the fog?”
+
+At 08:00 and 20:00 island time the tide brings three finds to different spots along the eastern beach. A shuffled set offers all twelve over four high tides. Nori likes to finish a kit already in progress. Miso favours sailcloth and rigging. In dry daylight they can decide to search, inspect a piece together and bring it back in their paws. Check **Map & finds** for what’s on the beach, what made it home and how they think each part could help.
+
+| Kit | What the brothers save |
+| --- | --- |
+| Hull | Cedar plank, pitch pot, wooden mallet |
+| Sail | Sailcloth, waxed thread, sailmaker’s palm |
+| Rigging | Hemp rope, pulley block, deck cleat |
+| Steering | Tiller, brass hinge, copper bolts |
+
+A flag goes up above each complete kit. The four flags mean supplies are ready. Repairs, trials and the voyage are still ahead.
+
+The shared worker records a delivery only after the twins reach the shelf and put a piece away. The same tide and part can count once. Later spares refresh that cubby. A visitor can also make a local trip with **R**. A local visit never changes the shared worker’s history or adds a model call. The sky controls leave the drift schedule alone.
+
 ## The Quiet Branch
 
 [Climb up at sunset](https://kumocove.bond/?treehouse=1&time=sunset&weather=clear) · [Visit after dark](https://kumocove.bond/?treehouse=1&time=night&weather=clear)
@@ -33,7 +54,7 @@ Open the game and watch the brothers decide what to do. They chase each other, p
 | Ring the bell twice or press B twice | The brothers find one another. |
 | Swim or S | Follow them into the cove. Choose Shore to bring them back. On a rainy night, you can visit a sunny noon on your screen. |
 | Journal → Map & finds | Pick a place on the island, follow the X to a chest, read letters or change either brother’s pendant. |
-| Treehouse or T | Climb up or come down. The clock menu and the tree on the journal map also lead here. A rainy visit clears the sky locally and keeps the hour. |
+| Ship parts or R | Search the tide line. The anchor in Map & finds takes you straight to Someday Yard. |\n| Treehouse or T | Climb up or come down. The clock menu and the tree on the journal map also lead here. A rainy visit clears the sky locally and keeps the hour. |
 | Clock → Island activities | Call the bluebirds or start a bamboo duel. After dark or during showers, playing brings out the noon sun on your screen. |
 | Clock | Change the weather or hold the light at dawn, noon, sunset or night. Resume the natural cycle from the same menu. |
 | Observatory or O | Watch temperaments, plans for camp, the record of completed actions and night notes. On phones, open Journal first. |
