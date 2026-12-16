@@ -1,3 +1,4 @@
+// The swish event identifies a trick without tying the simulation to an audio device.
 export type TwinId = "nori" | "miso";
 export type Posture = "stand" | "sit" | "curl";
 export type Gesture =
@@ -111,6 +112,7 @@ export interface Memory {
 }
 
 export type SimEvent =
+  | { type: "swish"; index: number }
   | { type: "splash"; who: TwinId }
   | { type: "bell"; count: number }
   | { type: "catch" }
