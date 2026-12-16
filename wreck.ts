@@ -1,3 +1,4 @@
+// The wreck sits beyond the second tidal walk, visible from the lookout.
 /** The old ship aground on the shoal beyond the arches: hull, ribs, broken masts and a torn sail. */
 import * as THREE from "three";
 
