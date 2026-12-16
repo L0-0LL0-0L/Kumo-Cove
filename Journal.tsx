@@ -1,3 +1,4 @@
+// Map, story and memory tabs share a drawer so opening one keeps the island running.
 import { useEffect, useRef, useState } from "react";
 
 import { formatHour } from "./clock";
