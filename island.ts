@@ -1,3 +1,4 @@
+// Manual invitations affect this device. They never schedule a paid turn.
 /** Ties the simulation, renderer, sound and local save together, and exposes a small store for the HUD. */
 import { mapPoint } from "./exploration";
 import type { P2 } from "./mathx";
