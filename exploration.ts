@@ -1,3 +1,4 @@
+// A shared day and chest count identify the same cache for an interrupted visit.
 /** Locations are in island metres. All visitors use the same treasure sequence
  * for a given island day and inventory, even when a saved visit is resumed. */
 import { clamp, dist, makeRng, TAU, type P2 } from "./mathx";
